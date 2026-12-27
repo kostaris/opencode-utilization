@@ -1,0 +1,35 @@
+# @kostaris/opencode-utilization
+
+CPU, memory, disk and network usage of the machine the OpenCode server runs on, as a line in the sidebar footer. Press it for history, load, uptime and every attached disk.
+
+## Install
+
+```jsonc
+// opencode.json
+{ "plugins": ["@kostaris/opencode-utilization@0.1.0"] }
+```
+
+Then accept the plugin prompt. Options are under **Settings > Utilization**: visibility per metric, refresh interval, warning and critical thresholds. They are stored on the server in `$XDG_CONFIG_HOME/opencode/utilization.json` and shared by all clients.
+
+## Requirements and limits
+
+- Linux server, OpenCode 2.6.7 or later. The GUI plugin API is experimental and may change.
+- Disks are physical or virtual drives from `/sys/block` (no optical drives, loop, RAM, LVM or md devices).
+- Disk usage covers filesystems mounted directly from a disk or its partitions. LVM, LUKS, md and ZFS members show size only.
+- History lives in the browser and resets on reload.
+- Every client that can reach the server sees these statistics, the host name and disk models.
+
+## Develop
+
+| Path | Content |
+|---|---|
+| `src/` | Server half: host counters, settings, RPC |
+| `gui/` | Web UI half |
+| `test/` | `npm test` |
+| `scripts/dev.sh` | `npm run dev` starts an isolated OpenCode on `127.0.0.1:47913` with this checkout; `npm run dev -- stop` ends it |
+
+The dev server is loopback only. From another machine, tunnel it: `ssh -L 47913:127.0.0.1:47913 user@host`.
+
+## License
+
+MIT

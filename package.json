@@ -1,0 +1,33 @@
+{
+  "name": "@kostaris/opencode-utilization",
+  "version": "0.1.0",
+  "description": "OpenCode plugin: CPU, memory, disk and network utilization of the server host in the sidebar",
+  "author": "Alexandros Kostaris",
+  "license": "MIT",
+  "keywords": ["opencode", "opencode-plugin", "monitor", "utilization", "disk"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kostaris/opencode-utilization.git"
+  },
+  "homepage": "https://github.com/kostaris/opencode-utilization#readme",
+  "bugs": "https://github.com/kostaris/opencode-utilization/issues",
+  "type": "module",
+  "exports": {
+    ".": "./src/server.js",
+    "./server": "./src/server.js",
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": ["src", "gui", "CHANGELOG.md"],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dev": "sh scripts/dev.sh",
+    "prepublishOnly": "npm test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "os": ["linux"],
+  "publishConfig": {
+    "access": "public"
+  }
+}
