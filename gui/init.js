@@ -20,7 +20,7 @@ const diskPercent = (used, free) => (used + free ? (100 * used) / (used + free) 
 
 module.exports = plugin.defineWindow((ctx) => {
   const Server = ctx.GetService("Server")
-  const Popover = ctx.GetService("Popover")
+  const Dialog = ctx.GetService("Dialog")
   const Toast = ctx.GetService("Toast")
   const App = ctx.GetService("App")
   const changed = ctx.CreateSignal()
@@ -80,6 +80,8 @@ module.exports = plugin.defineWindow((ctx) => {
   const shown = (value) => (value === null ? "…" : percent(value))
   const speed = (value) => (value === null ? "…" : `${bytes(value)}/s`)
 
+  const open = () => Dialog.Open("details")
+
   function footer() {
     if (data && !data.settings.footer) return null
     const spoken = []
@@ -87,20 +89,27 @@ module.exports = plugin.defineWindow((ctx) => {
       spoken.push(words)
       return ui.text(words, { size: 12, ...props })
     }
-    const item = (label, value) => say(`${label} ${shown(value)}${mark(value)}`, { color: color(value) })
+    const group = (icon, children) => ui.row({ gap: 4, align: "center" }, [ui.icon(icon, { size: 14, color: "icon-weak" }), ...children])
+    const item = (icon, name, value) => {
+      spoken.push(`${name} ${shown(value)}${mark(value)}`)
+      return group(icon, [
+        ui.text(`${shown(value)}${mark(value)}`, { size: 12, color: color(value) }),
+        value === null ? null : ui.progressBar({ w: 24, height: 4, value, max: 100, tone: tone(value), label: name }),
+      ].filter(Boolean))
+    }
     const s = data && data.settings
     const disk = data && fullest()
     const items = !data
       ? [hint(error || "Utilization…")]
       : [
-          s.cpu ? item("CPU", data.cpu) : null,
-          s.memory ? item("RAM", memoryPercent()) : null,
-          s.disk && disk !== null ? item("Disk", disk) : null,
-          s.network ? say(`↓ ${speed(data.rx)} ↑ ${speed(data.tx)}`, { color: "text-weak" }) : null,
+          s.cpu ? item("util-cpu", "CPU", data.cpu) : null,
+          s.memory ? item("util-memory", "Memory", memoryPercent()) : null,
+          s.disk && disk !== null ? item("util-disk", "Disk", disk) : null,
+          s.network ? group("util-network", [say(`↓ ${speed(data.rx)} ↑ ${speed(data.tx)}`, { color: "text-weak" })]) : null,
           error ? ui.text("stale", { size: 12, color: "status-warning", help: error }) : null,
         ].filter(Boolean)
     return ui.row(
-      { key: "utilization", w: "full", minW: 0, px: 8, py: 6, gap: 8, wrap: true, radius: 6, hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, "show details"].join(", "), onPress: () => Popover.Toggle({ id: "details", anchorKey: "utilization", side: "top" }) },
+      { key: "utilization", w: "full", minW: 0, px: 8, py: 6, gap: 10, wrap: true, align: "center", radius: 6, hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, "show details"].join(", "), onPress: open },
       items.length ? items : [hint("Utilization")],
     )
   }
@@ -126,7 +135,7 @@ module.exports = plugin.defineWindow((ctx) => {
   function details() {
     if (!data) return ui.col({ w: "full", pad: 12 }, [hint(error || "Waiting for the server…")])
     const s = data.settings
-    return ui.col({ w: "full", pad: 12, gap: 12, maxH: 480, scrollY: true }, [
+    return ui.col({ w: "full", pad: 16, gap: 12, maxH: 560, scrollY: true }, [
       hint(`${data.host} · up ${duration(data.uptime)} · load ${data.load.map((n) => n.toFixed(2)).join(" ")}`),
       s.cpu ? section("CPU", shown(data.cpu), [spark(history.cpu, [0, 100])]) : null,
       s.memory ? section("Memory", `${bytes(data.memory.used)} of ${bytes(data.memory.total)}`, [spark(history.memory, [0, 100])]) : null,
@@ -165,9 +174,9 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   ctx.AddSlot({ id: "footer", at: "sidebar.footer", render: footer })
-  ctx.AddPopover({ id: "details", title: "Utilization", width: 320, render: details })
+  ctx.AddDialog({ id: "details", title: "Utilization", render: details })
   ctx.AddSettingsPage({ id: "settings", title: "Utilization", description: "Usage of the machine the OpenCode server runs on", render: settings })
-  ctx.AddCommand({ id: "details", title: "Utilization: show details", run: () => Popover.Open({ id: "details", ...(data && !data.settings.footer ? { x: 16, y: 80 } : { anchorKey: "utilization", side: "top" }) }) })
+  ctx.AddCommand({ id: "details", title: "Utilization: show details", run: open })
 
   App.VisibilityChanged.Connect((state) => {
     visible = state !== false && state !== "hidden"
