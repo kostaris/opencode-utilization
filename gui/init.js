@@ -224,11 +224,11 @@ module.exports = plugin.defineWindow((ctx) => {
     ])
   }
 
-  function details() {
+  function details(maxH) {
     if (!data) return ui.col({ w: "full", pad: 12 }, [label(error || "Waiting for the server…")])
     const s = data.settings
     const peak = (values) => Math.max(1, ...values)
-    return ui.col({ w: "full", pad: 12, gap: 12, maxH: 520, scrollY: true }, [
+    return ui.col({ w: "full", pad: 12, gap: 12, maxH, scrollY: true }, [
       ui.col({ w: "full", gap: 2 }, [
         ui.text(data.host, { size: 13, weight: "semibold", color: "text-strong" }),
         caption(`up ${duration(data.uptime)} · load ${data.load.map((n) => n.toFixed(2)).join(" ")}`),
@@ -284,7 +284,7 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   // A floating card at the side: the app stays usable while it shows.
-  function card() {
+  function card(_, props) {
     if (!expanded) return null
     // On the left it sits above the sidebar button, so that stays reachable.
     const pin = fromTitlebar ? { right: 12, top: 48 } : data && data.settings.side === "right" ? { right: 12, bottom: 12 } : { left: 12, bottom: 130 }
@@ -293,7 +293,8 @@ module.exports = plugin.defineWindow((ctx) => {
         label("Utilization", { grow: 1 }),
         ui.button({ key: "close", text: "Close", size: "small", onPress: () => expand(false) }),
       ]),
-      details(),
+      // Fits short windows too: leave room for the pinned offset and the card's header.
+      details(Math.max(120, Math.min(520, (props?.height || Infinity) - (pin.top ?? pin.bottom) - 52))),
     ])
   }
 
