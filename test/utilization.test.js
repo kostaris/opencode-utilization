@@ -109,6 +109,15 @@ test("GUI renders footer, details and settings", async (t) => {
   module.exports(ctx)
   loop()
   await new Promise(setImmediate)
+  // The top-bar pill appears only once the sidebar stops drawing.
+  const slot = (id) => specs.find((s) => s.id === id && s.at).render()
+  slot("footer")
+  assert.equal(slot("pill"), null)
+  for (let i = 0; i < 2; i++) {
+    loop()
+    await new Promise(setImmediate)
+  }
+  assert.ok(JSON.stringify(slot("pill")).includes("util-cpu"))
   // The side card shows only after the sidebar button is pressed.
   const render = (id) => specs.find((s) => s.id === id && s.at).render()
   assert.equal(render("card"), null)

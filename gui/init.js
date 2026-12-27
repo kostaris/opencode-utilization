@@ -43,6 +43,11 @@ module.exports = plugin.defineWindow((ctx) => {
   let saves = 0
   let visible = true
   let expanded = false
+  let fromTitlebar = false
+  // ponytail: no API reports the tab layout, so "the sidebar stopped drawing us" stands in for it.
+  // It lags up to two refreshes after a switch; the "titlebar" setting overrides it.
+  let tick = 0
+  let sidebarSeen = 0
   const history = { cpu: [], memory: [], rx: [], tx: [] }
 
   async function call(method, input) {
@@ -69,6 +74,7 @@ module.exports = plugin.defineWindow((ctx) => {
       const values = { cpu: data.cpu, memory: memoryPercent(), rx: data.rx, tx: data.tx }
       for (const key in history) if (values[key] !== null) history[key] = history[key].concat(values[key]).slice(-HISTORY)
     }
+    tick++
     changed.Fire()
   }
 
@@ -80,8 +86,9 @@ module.exports = plugin.defineWindow((ctx) => {
     changed.Fire()
   }
 
-  const expand = (value = !expanded) => {
+  const expand = (value = !expanded, titlebar = false) => {
     expanded = value
+    fromTitlebar = titlebar
     changed.Fire()
   }
 
@@ -107,7 +114,31 @@ module.exports = plugin.defineWindow((ctx) => {
     return known.length ? Math.max(...known.map((d) => diskPercent(d.used, d.free))) : null
   }
 
+  // Compact form for the top bar: ( icon % | icon % | icon % ).
+  function pill() {
+    if (!data || data.settings.titlebar === "never") return null
+    if (data.settings.titlebar === "auto" && tick - sidebarSeen < 2) return null
+    const s = data.settings
+    const disk = fullest()
+    const items = [
+      s.cpu ? ["util-cpu", "CPU", data.cpu] : null,
+      s.memory ? ["util-memory", "Memory", memoryPercent()] : null,
+      s.disk && disk !== null ? ["util-disk", "Disk", disk] : null,
+    ].filter(Boolean)
+    if (!items.length) return null
+    const cells = items.flatMap(([name, , v], i) => [
+      i ? label("|", { color: "text-weaker" }) : null,
+      ui.row({ gap: 4, align: "center" }, [icon(name), value(`${shown(v)}${mark(v)}`, { color: color(v) })]),
+    ]).filter(Boolean)
+    const spoken = items.map(([, title, v]) => `${title} ${shown(v)}${mark(v)}`)
+    return ui.row(
+      { key: "utilization-pill", h: 26, px: 10, gap: 6, align: "center", radius: 13, border: "border-base", hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, expanded ? "hide details" : "show details"].join(", "), onPress: () => expand(!expanded, true) },
+      cells,
+    )
+  }
+
   function footer() {
+    sidebarSeen = tick
     if (data && !data.settings.footer) return null
     const spoken = []
     // Icon, meter and value stay together; the fixed value slot keeps digits from moving the meter.
@@ -229,6 +260,13 @@ module.exports = plugin.defineWindow((ctx) => {
           options: [{ value: "left", label: "Left" }, { value: "right", label: "Right" }],
           onChange: (e) => configure({ side: e.value }),
         })),
+        row("titlebar", "Show in top bar", ui.select({
+          key: "titlebar",
+          label: "Show in top bar",
+          value: data.settings.titlebar,
+          options: [{ value: "auto", label: "Without sidebar" }, { value: "always", label: "Always" }, { value: "never", label: "Never" }],
+          onChange: (e) => configure({ titlebar: e.value }),
+        })),
       ]),
       ui.settingsList({ title: "Sampling and colors" }, [
         choice("interval", "Refresh every", [2, 5, 10, 30], " s"),
@@ -242,7 +280,7 @@ module.exports = plugin.defineWindow((ctx) => {
   function card() {
     if (!expanded) return null
     // On the left it sits above the sidebar button, so that stays reachable.
-    const pin = data && data.settings.side === "right" ? { right: 12, bottom: 12 } : { left: 12, bottom: 130 }
+    const pin = fromTitlebar ? { right: 12, top: 48 } : data && data.settings.side === "right" ? { right: 12, bottom: 12 } : { left: 12, bottom: 130 }
     return ui.col({ w: 300, radius: 10, border: "border-base", fill: "surface-1", pin }, [
       ui.row({ w: "full", px: 12, pt: 10, align: "center" }, [
         label("Utilization", { grow: 1 }),
@@ -253,6 +291,7 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   ctx.AddSlot({ id: "footer", at: "sidebar.footer", render: footer })
+  ctx.AddSlot({ id: "pill", at: "titlebar.end", render: pill })
   ctx.AddSlot({ id: "card", at: "window.overlay", render: card })
   ctx.AddSettingsPage({ id: "settings", title: "Utilization", description: "Usage of the machine the OpenCode server runs on", render: settings })
   ctx.AddCommand({ id: "details", title: "Utilization: show details", run: () => expand() })
