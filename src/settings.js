@@ -6,7 +6,7 @@ export const OPTIONS = {
   disk: [true, false],
   network: [true, false],
   interval: [2, 5, 10, 30],
-  warn: [70, 50, 60, 80],
+  warn: [70, 50, 60],
   critical: [90, 80, 95],
 }
 
@@ -18,7 +18,9 @@ export function parseSettings(json) {
   const defaults = Object.fromEntries(Object.entries(OPTIONS).map(([key, values]) => [key, values[0]]))
   try {
     const stored = JSON.parse(json)
-    return validSettings(stored) ? { ...defaults, ...stored } : defaults
+    // One bad key must not discard the others.
+    const good = Object.entries(stored ?? {}).filter(([key, value]) => validSettings({ [key]: value }))
+    return { ...defaults, ...Object.fromEntries(good) }
   } catch {
     return defaults
   }

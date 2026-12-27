@@ -27,6 +27,8 @@ module.exports = plugin.defineWindow((ctx) => {
 
   let data = null
   let error = ""
+  let saves = 0
+  let visible = true
   const history = { cpu: [], memory: [], rx: [], tx: [] }
 
   async function call(method, input) {
@@ -44,12 +46,14 @@ module.exports = plugin.defineWindow((ctx) => {
   const memoryPercent = () => (data.memory.total ? (100 * data.memory.used) / data.memory.total : 0)
 
   async function refresh() {
+    const before = saves
     const next = await call("stats", {})
     if (next) {
-      data = next
+      // A setting saved while this request ran is newer than what it carries.
+      data = before === saves || !data ? next : { ...next, settings: data.settings }
       error = ""
       const values = { cpu: data.cpu, memory: memoryPercent(), rx: data.rx, tx: data.tx }
-      for (const key in history) history[key] = history[key].concat(values[key]).slice(-HISTORY)
+      for (const key in history) if (values[key] !== null) history[key] = history[key].concat(values[key]).slice(-HISTORY)
     }
     changed.Fire()
   }
@@ -57,6 +61,7 @@ module.exports = plugin.defineWindow((ctx) => {
   async function configure(change) {
     const out = await call("configure", change)
     if (!out || !out.ok) return Toast.Error("Utilization: could not save the setting")
+    saves++
     if (data) data = { ...data, settings: out.settings }
     changed.Fire()
   }
@@ -65,28 +70,37 @@ module.exports = plugin.defineWindow((ctx) => {
   const color = (value) => (value >= data.settings.warn ? `status-${tone(value)}` : "text-weak")
   const hint = (text) => ui.text(text, { size: 12, color: "text-weak" })
 
-  // Total over the disks that report usage.
-  const diskTotal = () => {
+  // The fullest disk, so that an empty one cannot hide it.
+  const fullest = () => {
     const known = data.disks.filter((d) => d.used !== null)
-    return known.length ? diskPercent(known.reduce((a, d) => a + d.used, 0), known.reduce((a, d) => a + d.free, 0)) : null
+    return known.length ? Math.max(...known.map((d) => diskPercent(d.used, d.free))) : null
   }
+  // Text marker, so that a warning does not rest on color alone.
+  const mark = (value) => (value >= data.settings.critical ? " !!" : value >= data.settings.warn ? " !" : "")
+  const shown = (value) => (value === null ? "…" : percent(value))
+  const speed = (value) => (value === null ? "…" : `${bytes(value)}/s`)
 
   function footer() {
     if (data && !data.settings.footer) return null
-    const item = (label, value) => ui.text(`${label} ${percent(value)}`, { size: 12, color: color(value) })
+    const spoken = []
+    const say = (words, props) => {
+      spoken.push(words)
+      return ui.text(words, { size: 12, ...props })
+    }
+    const item = (label, value) => say(`${label} ${shown(value)}${mark(value)}`, { color: color(value) })
     const s = data && data.settings
-    const disk = data && diskTotal()
+    const disk = data && fullest()
     const items = !data
       ? [hint(error || "Utilization…")]
       : [
           s.cpu ? item("CPU", data.cpu) : null,
           s.memory ? item("RAM", memoryPercent()) : null,
           s.disk && disk !== null ? item("Disk", disk) : null,
-          s.network ? hint(`↓ ${bytes(data.rx)}/s ↑ ${bytes(data.tx)}/s`) : null,
+          s.network ? say(`↓ ${speed(data.rx)} ↑ ${speed(data.tx)}`, { color: "text-weak" }) : null,
           error ? ui.text("stale", { size: 12, color: "status-warning", help: error }) : null,
         ].filter(Boolean)
     return ui.row(
-      { key: "utilization", w: "full", minW: 0, px: 8, py: 6, gap: 8, wrap: true, radius: 6, hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: "Utilization details", onPress: () => Popover.Toggle({ id: "details", anchorKey: "utilization", side: "top" }) },
+      { key: "utilization", w: "full", minW: 0, px: 8, py: 6, gap: 8, wrap: true, radius: 6, hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, "show details"].join(", "), onPress: () => Popover.Toggle({ id: "details", anchorKey: "utilization", side: "top" }) },
       items.length ? items : [hint("Utilization")],
     )
   }
@@ -102,10 +116,11 @@ module.exports = plugin.defineWindow((ctx) => {
     return ui.col({ key: d.name, w: "full", gap: 4 }, [
       ui.row({ w: "full", minW: 0, gap: 8 }, [
         ui.text(`${d.name} ${d.model}`, { grow: 1, minW: 0, size: 12, truncate: true, help: d.model }),
-        hint(value === null ? bytes(d.size) : `${percent(value)} of ${bytes(d.size)}`),
+        hint(bytes(d.size)),
       ]),
+      value === null ? null : hint(`${percent(value)}${mark(value)}: ${bytes(d.used)} of ${bytes(d.used + d.free)} mounted`),
       value === null ? hint("not mounted directly") : ui.progressBar({ w: "full", value, max: 100, tone: tone(value), label: `${d.name} ${percent(value)} used` }),
-    ])
+    ].filter(Boolean))
   }
 
   function details() {
@@ -113,10 +128,10 @@ module.exports = plugin.defineWindow((ctx) => {
     const s = data.settings
     return ui.col({ w: "full", pad: 12, gap: 12, maxH: 480, scrollY: true }, [
       hint(`${data.host} · up ${duration(data.uptime)} · load ${data.load.map((n) => n.toFixed(2)).join(" ")}`),
-      s.cpu ? section("CPU", percent(data.cpu), [spark(history.cpu, [0, 100])]) : null,
+      s.cpu ? section("CPU", shown(data.cpu), [spark(history.cpu, [0, 100])]) : null,
       s.memory ? section("Memory", `${bytes(data.memory.used)} of ${bytes(data.memory.total)}`, [spark(history.memory, [0, 100])]) : null,
-      s.network ? section("Download", `${bytes(data.rx)}/s`, [spark(history.rx)]) : null,
-      s.network ? section("Upload", `${bytes(data.tx)}/s`, [spark(history.tx)]) : null,
+      s.network ? section("Download", speed(data.rx), [spark(history.rx)]) : null,
+      s.network ? section("Upload", speed(data.tx), [spark(history.tx)]) : null,
       s.disk ? section("Disks", `${data.disks.length}`, data.disks.map(diskRow)) : null,
     ].filter(Boolean))
   }
@@ -143,7 +158,7 @@ module.exports = plugin.defineWindow((ctx) => {
       ]),
       ui.settingsList({ title: "Sampling and colors" }, [
         choice("interval", "Refresh every", [2, 5, 10, 30], " s"),
-        choice("warn", "Warning from", [50, 60, 70, 80], "%"),
+        choice("warn", "Warning from", [50, 60, 70], "%"),
         choice("critical", "Critical from", [80, 90, 95], "%"),
       ]),
     ])
@@ -152,11 +167,15 @@ module.exports = plugin.defineWindow((ctx) => {
   ctx.AddSlot({ id: "footer", at: "sidebar.footer", render: footer })
   ctx.AddPopover({ id: "details", title: "Utilization", width: 320, render: details })
   ctx.AddSettingsPage({ id: "settings", title: "Utilization", description: "Usage of the machine the OpenCode server runs on", render: settings })
-  ctx.AddCommand({ id: "details", title: "Utilization: show details", run: () => Popover.Open({ id: "details", anchorKey: "utilization", side: "top" }) })
+  ctx.AddCommand({ id: "details", title: "Utilization: show details", run: () => Popover.Open({ id: "details", ...(data && !data.settings.footer ? { x: 16, y: 80 } : { anchorKey: "utilization", side: "top" }) }) })
+
+  App.VisibilityChanged.Connect((state) => {
+    visible = state !== false && state !== "hidden"
+  })
 
   task.spawn(async () => {
     while (true) {
-      await refresh()
+      if (visible) await refresh()
       await task.wait(data ? data.settings.interval : 5)
     }
   })

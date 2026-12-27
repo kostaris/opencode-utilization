@@ -48,7 +48,7 @@ test("sampler: CPU share and network rates between two readings", async (t) => {
   })
   let time = 0
   const sample = createSampler(root, () => time)
-  assert.equal((await sample()).cpu, 0)
+  assert.equal((await sample()).cpu, null)
   await writeFile(join(root, "proc/stat"), "cpu  175 0 0 125 0 0 0 0\n")
   await writeFile(join(root, "proc/net/dev"), net(3000, 2000))
   time = 2000
@@ -66,13 +66,27 @@ test("settings: unknown keys and values are rejected", () => {
   assert.equal(parseSettings('{"interval":10}').interval, 10)
 })
 
+test("server: rejects bad input, keeps concurrent saves and good stored keys", async (t) => {
+  const root = await fixture(t, { "opencode/utilization.json": '{"cpu":false,"interval":1}' })
+  const old = process.env.XDG_CONFIG_HOME
+  process.env.XDG_CONFIG_HOME = root
+  t.after(() => (old === undefined ? delete process.env.XDG_CONFIG_HOME : (process.env.XDG_CONFIG_HOME = old)))
+  let rpc
+  const { default: server } = await import("../src/server.js")
+  await server.setup({ rpc: { register: async (_, handlers) => (rpc = handlers) } })
+  assert.equal((await rpc.configure({ interval: 1 })).ok, false)
+  await Promise.all([rpc.configure({ memory: false }), rpc.configure({ disk: false })])
+  const { settings } = await rpc.stats()
+  assert.deepEqual([settings.cpu, settings.memory, settings.disk, settings.interval], [false, false, false, 2])
+})
+
 test("GUI renders footer, details and settings", async (t) => {
   const { readFile } = await import("node:fs/promises")
   const source = await readFile(new URL("../gui/init.js", import.meta.url), "utf8")
   const ui = new Proxy({}, { get: (_, node) => (...args) => ({ node, args }) })
   const specs = []
   const data = { host: "h", cpu: 95, memory: { total: 10, used: 5 }, rx: 1, tx: 2, load: [0, 0, 0], uptime: 1, settings: parseSettings(""), disks: [{ name: "sda", model: "m", size: 10, used: 5, free: 5 }, { name: "sdb", model: "", size: 10, used: null, free: null }] }
-  const services = { App: { Route: () => ({}) }, Server: { RpcAsync: async () => ({ ok: true, json: { output: data } }) } }
+  const services = { App: { Route: () => ({}), VisibilityChanged: { Connect() {} } }, Server: { RpcAsync: async () => ({ ok: true, json: { output: data } }) } }
   const ctx = new Proxy({ GetService: (n) => services[n] ?? {}, CreateSignal: () => ({ Fire() {} }) }, { get: (o, k) => o[k] ?? ((spec) => specs.push(spec)) })
   let loop
   globalThis.task = { spawn: (fn) => (loop = fn), wait: () => new Promise(() => {}) }

@@ -7,9 +7,18 @@ import { createSampler, disks } from "./stats.js"
 
 const file = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode", "utilization.json")
 // Read on every use: each project location has its own plugin instance.
-const readSettings = async () => parseSettings(await readFile(file(), "utf8").catch(() => ""))
+// Only a missing file means defaults: saving over an unreadable one would lose it.
+const readSettings = async () =>
+  parseSettings(await readFile(file(), "utf8").catch((e) => {
+    if (e.code === "ENOENT") return ""
+    throw e
+  }))
 
-async function writeSettings(change) {
+// Saves run one after another, so none is lost and they never share the temp file.
+let queue = Promise.resolve()
+const writeSettings = (change) => (queue = queue.catch(() => {}).then(() => save(change)))
+
+async function save(change) {
   const next = { ...(await readSettings()), ...change }
   await mkdir(dirname(file()), { recursive: true })
   await writeFile(`${file()}.${process.pid}.tmp`, JSON.stringify(next), { mode: 0o600 })

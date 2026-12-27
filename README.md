@@ -16,6 +16,9 @@ Then accept the plugin prompt. Options are under **Settings > Utilization**: vis
 - Linux server, OpenCode 2.6.7 or later. The GUI plugin API is experimental and may change.
 - Disks are physical or virtual drives from `/sys/block` (no optical drives, loop, RAM, LVM or md devices).
 - Disk usage covers filesystems mounted directly from a disk or its partitions. LVM, LUKS, md and ZFS members show size only.
+- Network speed counts hardware interfaces; in containers without any, all but loopback and veth.
+- The sidebar disk figure is the fullest disk. `!` marks warning, `!!` critical.
+- A root filesystem listed only as `/dev/root` may show no usage.
 - History lives in the browser and resets on reload.
 - Every client that can reach the server sees these statistics, the host name and disk models.
 
