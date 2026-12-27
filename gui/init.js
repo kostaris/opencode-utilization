@@ -205,9 +205,8 @@ module.exports = plugin.defineWindow((ctx) => {
         value(v === null ? "?" : `${percent(v)}${mark(v)}`, { size: 11, color: color(v) }),
       ]),
       v === null
-        ? ui.box({ w: "full", px: 6, py: 2, radius: 4, border: "status-danger" }, [
-            ui.text(/access|not visible/.test(d.note) ? "permission error" : "no filesystem", { size: 11, color: "status-danger", help: d.note }),
-          ])
+        // An empty meter with a red outline; the reason is in the tooltip.
+        ? ui.box({ w: "full", h: 4, radius: 2, border: "status-danger", help: d.note, label: `${d.name}: ${d.note}` })
         : ui.row({ w: "full" }, [meter(`${d.name} ${percent(v)} used`, v, 4)]),
       ui.row({ w: "full", gap: 6 }, [
         ui.text(d.name, { w: 56, size: 11, color: "text-weak", noWrap: true, help: d.model }),
