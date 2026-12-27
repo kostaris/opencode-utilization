@@ -46,7 +46,7 @@ test("disks: hardware disks only, usage from directly mounted partitions", async
   const list = await disks(root, async () => new Map([["tank", { used: 7, free: 3 }]]))
   assert.deepEqual(list.map((d) => d.name), ["sda", "sdb", "sdc", "sdd"])
   assert.deepEqual([list[0].model, list[0].size], ["Disk A", 1048576])
-  assert.deepEqual(list[0].mounts, ["/mnt"])
+  assert.equal(list[0].mount, "/mnt")
   assert.deepEqual([list[2].used, list[2].free], [245760, 163840])
   assert.deepEqual([list[3].used, list[3].free, list[3].note], [7, 3, "ZFS pool tank"])
   assert.ok(list[0].used >= 0 && list[0].free >= 0)

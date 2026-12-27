@@ -198,7 +198,11 @@ module.exports = plugin.defineWindow((ctx) => {
     const v = d.used === null ? null : diskPercent(d.used, d.free)
     return ui.col({ key: d.name, w: "full", gap: 3 }, [
       ui.row({ w: "full", minW: 0, gap: 6, align: "center" }, [
-        ui.text([d.mounts?.join(", "), d.name].filter(Boolean).join(" | "), { grow: 1, minW: 0, size: 11, weight: "semibold", color: "text-strong", truncate: true, help: d.model }),
+        // Path bright, device name grey; an unmounted disk has only its name.
+        ui.row({ grow: 1, minW: 0, gap: 6, align: "center" }, [
+          d.mount ? ui.text(d.mount, { minW: 0, shrink: true, size: 11, weight: "semibold", color: "text-strong", truncate: true, help: d.mount }) : null,
+          ui.text(d.name, { size: 11, color: "text-weak", noWrap: true, help: d.model }),
+        ].filter(Boolean)),
         value(v === null ? bytes(d.size) : `${percent(v)}${mark(v)}`, { size: 11, color: color(v) }),
       ]),
       v === null ? null : ui.row({ w: "full" }, [meter(`${d.name} ${percent(v)} used`, v, 4)]),

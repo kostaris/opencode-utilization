@@ -123,7 +123,10 @@ export async function disks(root = "", pools = zpools) {
       }
       const sum = (key) => (usage.size ? [...usage.values()].reduce((a, p) => a + p[key], 0) : null)
       const note = [...notes].join(", ") || (usage.size ? "" : "no filesystem found")
-      return { name, mounts: [...mounts].sort(), model: await text(`${dir}/device/model`), size, used: sum("used"), free: sum("free"), note }
+      // One path: the fewest levels below /, then the shortest.
+      const depth = (p) => p.split("/").filter(Boolean).length
+      const mount = [...mounts].sort((a, b) => depth(a) - depth(b) || a.length - b.length || a.localeCompare(b))[0] ?? ""
+      return { name, mount, model: await text(`${dir}/device/model`), size, used: sum("used"), free: sum("free"), note }
     }),
   )
   return list.filter(Boolean)
