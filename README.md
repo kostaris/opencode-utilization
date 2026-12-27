@@ -17,7 +17,7 @@ Then accept the plugin prompt. Options are under **Settings > Utilization**: vis
 - Disks are physical or virtual drives from `/sys/block` (no optical drives, loop, RAM, LVM or md devices).
 - Disk usage comes from mounted filesystems; unreachable ext4 ones are read from `/proc/fs/ext4`; ZFS pools need `zpool` and access to `/dev/zfs` (a pool spanning several disks shows the pool's usage on each). Other cases show why usage is missing.
 - Network speed counts hardware interfaces; in containers without any, all but loopback and veth.
-- The sidebar disk figure is all readable disks combined; unreadable ones are left out. `!` marks warning, `!!` critical.
+- The sidebar disk figure is all readable disks combined; unreadable ones are left out. CPU and memory show `!` for warning and `!!` for critical; disks use color only.
 - A root filesystem listed only as `/dev/root` may show no usage.
 - History lives in the browser and resets on reload.
 - Every client that can reach the server sees these statistics, the host name, disk models and mount paths.

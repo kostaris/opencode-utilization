@@ -130,7 +130,7 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!items.length) return null
     const cells = items.flatMap(([name, , v], i) => [
       i ? label("|", { color: "text-weaker" }) : null,
-      ui.row({ gap: 4, align: "center" }, [icon(name), value(`${shown(v)}${mark(v)}`, { color: color(v) })]),
+      ui.row({ gap: 4, align: "center" }, [icon(name), value(`${shown(v)}${name === "util-disk" ? "" : mark(v)}`, { color: color(v) })]),
     ]).filter(Boolean)
     const spoken = items.map(([, title, v]) => `${title} ${shown(v)}${mark(v)}`)
     return ui.row(
@@ -149,7 +149,7 @@ module.exports = plugin.defineWindow((ctx) => {
       return ui.row({ grow: 1, minW: 0, gap: 4, align: "center" }, [
         icon(name),
         meter(title, v, 6),
-        value(`${shown(v)}${mark(v)}`, { w: 34, color: color(v) }),
+        value(`${shown(v)}${name === "util-disk" ? "" : mark(v)}`, { w: 34, color: color(v) }),
       ])
     }
     const network = () => {
@@ -202,7 +202,7 @@ module.exports = plugin.defineWindow((ctx) => {
     return ui.col({ key: d.name, w: "full", gap: 3 }, [
       ui.row({ w: "full", minW: 0, gap: 6, align: "center" }, [
         ui.text(d.mount || "not mounted", { grow: 1, minW: 0, size: 11, weight: "semibold", color: d.mount ? "text-strong" : "text-weak", truncate: true, help: d.mount }),
-        value(v === null ? "?" : `${percent(v)}${mark(v)}`, { size: 11, color: color(v) }),
+        value(v === null ? "?" : percent(v), { size: 11, color: color(v) }),
       ]),
       v === null
         // An empty meter with a red outline; the reason is in the tooltip.
