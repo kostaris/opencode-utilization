@@ -20,7 +20,7 @@ Then accept the plugin prompt. Options are under **Settings > Utilization**: vis
 - The sidebar disk figure is the fullest disk. `!` marks warning, `!!` critical.
 - A root filesystem listed only as `/dev/root` may show no usage.
 - History lives in the browser and resets on reload.
-- Every client that can reach the server sees these statistics, the host name and disk models.
+- Every client that can reach the server sees these statistics, the host name, disk models and mount paths.
 
 ## Develop
 
