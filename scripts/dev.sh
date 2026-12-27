@@ -26,6 +26,8 @@ dest=$h/config/opencode/plugins/utilization
 rm -rf "$dest"
 mkdir -p "$dest" "$h/tmp" "$box/project"
 cp -r package.json src gui "$dest/"
+# Its own repository, so the server does not treat this checkout as the project.
+[ -d "$box/project/.git" ] || git -C "$box/project" init -q
 [ -f "$box/password" ] || (umask 077; od -An -N12 -tx1 /dev/urandom | tr -d ' \n' >"$box/password")
 password=$(cat "$box/password")
 
