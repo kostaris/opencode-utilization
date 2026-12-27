@@ -1,4 +1,4 @@
-# @kostaris/opencode-utilization
+# opencode-utilization
 
 CPU, memory, disk and network usage of the machine the OpenCode server runs on, as a line in the sidebar footer. Press it for history, load, uptime and every attached disk.
 
@@ -6,7 +6,7 @@ CPU, memory, disk and network usage of the machine the OpenCode server runs on, 
 
 ```jsonc
 // opencode.json
-{ "plugins": ["@kostaris/opencode-utilization@0.1.0"] }
+{ "plugins": ["opencode-utilization@0.1.0"] }
 ```
 
 Then accept the plugin prompt. Options are under **Settings > Utilization**: visibility per metric, details card side, top-bar pill (by default shown when the sidebar is not), refresh interval, warning and critical thresholds. They are stored on the server in `$XDG_CONFIG_HOME/opencode/utilization.json` and shared by all clients.

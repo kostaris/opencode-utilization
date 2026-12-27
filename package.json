@@ -1,5 +1,5 @@
 {
-  "name": "@kostaris/opencode-utilization",
+  "name": "opencode-utilization",
   "version": "0.1.0",
   "description": "OpenCode plugin: CPU, memory, disk and network utilization of the server host in the sidebar",
   "author": "Alexandros Kostaris",
