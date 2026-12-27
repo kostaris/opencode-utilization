@@ -198,8 +198,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const v = d.used === null ? null : diskPercent(d.used, d.free)
     return ui.col({ key: d.name, w: "full", gap: 3 }, [
       ui.row({ w: "full", minW: 0, gap: 6, align: "center" }, [
-        ui.text(d.name, { size: 11, weight: "semibold", color: "text-strong" }),
-        ui.text(d.model, { grow: 1, minW: 0, size: 11, color: "text-weak", truncate: true, help: d.model }),
+        ui.text([d.mounts?.join(", "), d.name].filter(Boolean).join(" | "), { grow: 1, minW: 0, size: 11, weight: "semibold", color: "text-strong", truncate: true, help: d.model }),
         value(v === null ? bytes(d.size) : `${percent(v)}${mark(v)}`, { size: 11, color: color(v) }),
       ]),
       v === null ? null : ui.row({ w: "full" }, [meter(`${d.name} ${percent(v)} used`, v, 4)]),
@@ -302,7 +301,12 @@ module.exports = plugin.defineWindow((ctx) => {
 
   task.spawn(async () => {
     while (true) {
-      if (visible) await refresh()
+      // One bad answer must not end the updates for good.
+      try {
+        if (visible) await refresh()
+      } catch (e) {
+        error = `Utilization: ${e}`
+      }
       await task.wait(data ? data.settings.interval : 5)
     }
   })
