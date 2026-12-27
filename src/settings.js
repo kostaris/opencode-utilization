@@ -5,6 +5,7 @@ export const OPTIONS = {
   memory: [true, false],
   disk: [true, false],
   network: [true, false],
+  side: ["left", "right"],
   interval: [2, 5, 10, 30],
   warn: [70, 50, 60],
   critical: [90, 80, 95],

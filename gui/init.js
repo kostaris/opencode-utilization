@@ -121,14 +121,15 @@ module.exports = plugin.defineWindow((ctx) => {
     }
     const network = () => {
       spoken.push(`download ${speed(data.rx)}, upload ${speed(data.tx)}`)
-      return ui.row({ w: "full", gap: 4, align: "center" }, [
+      return ui.row({ grow: 1, minW: 120, maxW: 160, gap: 4, align: "center" }, [
         icon("util-down"),
         value(compact(data.rx), { w: 40 }),
         icon("util-up"),
         value(compact(data.tx), { w: 40 }),
       ])
     }
-    const line = (cells) => (cells.some(Boolean) ? ui.row({ w: "full", minW: 0, gap: 8, align: "center" }, cells.filter(Boolean)) : null)
+    // The meters and the network are two groups: side by side when both minimum widths fit, else stacked.
+    const line = (cells) => (cells.some(Boolean) ? ui.row({ grow: 1, minW: 200, maxW: 340, gap: 8, align: "center" }, cells.filter(Boolean)) : null)
     const s = data && data.settings
     const disk = data && fullest()
     const lines = !data
@@ -142,8 +143,8 @@ module.exports = plugin.defineWindow((ctx) => {
           s.network ? network() : null,
           error ? ui.text("stale", { size: 11, color: "status-warning", help: error }) : null,
         ].filter(Boolean)
-    return ui.col(
-      { key: "utilization", w: "full", minW: 0, px: 8, py: 6, gap: 4, radius: 6, hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, expanded ? "hide details" : "show details"].join(", "), onPress: () => expand() },
+    return ui.row(
+      { key: "utilization", w: "full", minW: 0, px: 8, py: 6, gap: 12, wrap: true, align: "center", radius: 6, hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, expanded ? "hide details" : "show details"].join(", "), onPress: () => expand() },
       lines.length ? lines : [label("Utilization")],
     )
   }
@@ -221,6 +222,13 @@ module.exports = plugin.defineWindow((ctx) => {
         toggle("memory", "Memory"),
         toggle("disk", "Disks"),
         toggle("network", "Network"),
+        row("side", "Details card side", ui.select({
+          key: "side",
+          label: "Details card side",
+          value: data.settings.side,
+          options: [{ value: "left", label: "Left" }, { value: "right", label: "Right" }],
+          onChange: (e) => configure({ side: e.value }),
+        })),
       ]),
       ui.settingsList({ title: "Sampling and colors" }, [
         choice("interval", "Refresh every", [2, 5, 10, 30], " s"),
@@ -233,7 +241,9 @@ module.exports = plugin.defineWindow((ctx) => {
   // A floating card at the side: the app stays usable while it shows.
   function card() {
     if (!expanded) return null
-    return ui.col({ w: 300, radius: 10, border: "border-base", fill: "surface-1", pin: { right: 12, bottom: 12 } }, [
+    // On the left it sits above the sidebar button, so that stays reachable.
+    const pin = data && data.settings.side === "right" ? { right: 12, bottom: 12 } : { left: 12, bottom: 130 }
+    return ui.col({ w: 300, radius: 10, border: "border-base", fill: "surface-1", pin }, [
       ui.row({ w: "full", px: 12, pt: 10, align: "center" }, [
         label("Utilization", { grow: 1 }),
         ui.button({ key: "close", text: "Close", size: "small", onPress: () => expand(false) }),
