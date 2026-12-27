@@ -1,6 +1,7 @@
 #!/bin/sh
 # Isolated OpenCode web server with this checkout installed: own HOME, XDG dirs and database
-# under .sandbox/, loopback only. Usage: sh scripts/dev.sh [start|stop]  (env: PORT)
+# under .sandbox/. Usage: sh scripts/dev.sh [start|stop]  (env: PORT, BIND)
+# Loopback by default. BIND=0.0.0.0 exposes plain HTTP to the network: trusted networks only.
 set -eu
 cd "$(dirname "$0")/.."
 box=$(pwd -P)/.sandbox
@@ -34,6 +35,6 @@ password=$(cat "$box/password")
 cd "$box/project"
 env -i PATH="$PATH" SHELL=/bin/sh HOME="$h" TMPDIR="$h/tmp" OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_PASSWORD="$password" \
   XDG_CONFIG_HOME="$h/config" XDG_DATA_HOME="$h/data" XDG_STATE_HOME="$h/state" XDG_CACHE_HOME="$h/cache" \
-  setsid opencode serve --hostname 127.0.0.1 --port "$port" >"$box/serve.log" 2>&1 </dev/null &
+  setsid opencode serve --hostname "${BIND:-127.0.0.1}" --port "$port" >"$box/serve.log" 2>&1 </dev/null &
 echo $! >"$box/pid"
-echo "URL: http://127.0.0.1:$port  user: opencode  password: $password"
+echo "URL: http://${BIND:-127.0.0.1}:$port  user: opencode  password: $password"

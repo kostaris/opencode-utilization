@@ -28,7 +28,7 @@ Then accept the plugin prompt. Options are under **Settings > Utilization**: vis
 | `test/` | `npm test` |
 | `scripts/dev.sh` | `npm run dev` starts an isolated OpenCode on `127.0.0.1:47913` with this checkout; `npm run dev -- stop` ends it |
 
-The dev server is loopback only. From another machine, tunnel it: `ssh -L 47913:127.0.0.1:47913 user@host`.
+The dev server listens on loopback. From another machine, tunnel it: `ssh -L 47913:127.0.0.1:47913 user@host`. `BIND=0.0.0.0 npm run dev` exposes it instead, over plain HTTP: the password is readable on the network and grants command execution on the host, so use it on trusted networks only.
 
 ## License
 
