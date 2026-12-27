@@ -2,7 +2,9 @@ const plugin = require("@opencode/plugin")
 const ui = require("@opencode/ui")
 
 const RPC = "utilization"
-const HISTORY = 90
+const HISTORY = 60
+const ICON = 14
+const INDENT = ICON + 6
 
 const bytes = (n) => {
   const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"]
@@ -13,7 +15,19 @@ const bytes = (n) => {
   }
   return `${n.toFixed(i && n < 100 ? 1 : 0)} ${units[i]}`
 }
-const percent = (n) => `${n.toFixed(n < 10 ? 1 : 0)}%`
+// "512", "5.0K", "12M": short enough for a fixed slot in the sidebar.
+const compact = (n) => {
+  if (n === null) return "…"
+  if (n < 999.5) return `${Math.round(n)}`
+  const units = "KMGT"
+  let i = -1
+  do {
+    n /= 1024
+    i++
+  } while (n >= 999.5 && i < units.length - 1)
+  return `${n.toFixed(n < 9.95 ? 1 : 0)}${units[i]}`
+}
+const percent = (n) => `${n.toFixed(n < 9.95 ? 1 : 0)}%`
 const duration = (s) => `${Math.floor(s / 86400)}d ${Math.floor(s / 3600) % 24}h ${Math.floor(s / 60) % 60}m`
 // Like df: space reserved for root counts as neither used nor free.
 const diskPercent = (used, free) => (used + free ? (100 * used) / (used + free) : 0)
@@ -28,6 +42,7 @@ module.exports = plugin.defineWindow((ctx) => {
   let error = ""
   let saves = 0
   let visible = true
+  let expanded = false
   const history = { cpu: [], memory: [], rx: [], tx: [] }
 
   async function call(method, input) {
@@ -65,96 +80,129 @@ module.exports = plugin.defineWindow((ctx) => {
     changed.Fire()
   }
 
-  const tone = (value) => (value >= data.settings.critical ? "danger" : value >= data.settings.warn ? "warning" : "success")
-  const color = (value) => (value >= data.settings.warn ? `status-${tone(value)}` : "text-weak")
-  const hint = (text) => ui.text(text, { size: 12, color: "text-weak" })
+  const expand = (value = !expanded) => {
+    expanded = value
+    changed.Fire()
+  }
+
+  // Muted until a resource runs hot.
+  const hot = (value) => value !== null && value >= data.settings.warn
+  const tone = (value) => (value >= data.settings.critical ? "danger" : hot(value) ? "warning" : "neutral")
+  const color = (value, normal = "text-strong") => (hot(value) ? `status-${tone(value)}` : normal)
+  // Text marker, so that a warning does not rest on color alone.
+  const mark = (value) => (value !== null && value >= data.settings.critical ? " !!" : hot(value) ? " !" : "")
+  const shown = (value) => (value === null ? "…" : percent(value))
+  const speed = (value) => (value === null ? "…" : `${bytes(value)}/s`)
+
+  const icon = (name) => ui.icon(name, { size: ICON, color: "icon-weak" })
+  const value = (text, props) => ui.text(text, { size: 12, tabular: true, color: "text-strong", noWrap: true, ...props })
+  const label = (text, props) => ui.text(text, { size: 12, color: "text-weak", ...props })
+  const caption = (text) => ui.text(text, { size: 11, color: "text-weak", wrap: true })
+  const meter = (name, v, height) => ui.progressBar({ grow: 1, minW: 0, height, value: v || 0, max: 100, tone: tone(v), label: name })
+  const indented = (children) => ui.col({ w: "full", pl: INDENT, gap: 3 }, children)
 
   // The fullest disk, so that an empty one cannot hide it.
   const fullest = () => {
     const known = data.disks.filter((d) => d.used !== null)
     return known.length ? Math.max(...known.map((d) => diskPercent(d.used, d.free))) : null
   }
-  // Text marker, so that a warning does not rest on color alone.
-  const mark = (value) => (value >= data.settings.critical ? " !!" : value >= data.settings.warn ? " !" : "")
-  const shown = (value) => (value === null ? "…" : percent(value))
-  const speed = (value) => (value === null ? "…" : `${bytes(value)}/s`)
-
-  let expanded = false
-  const expand = (value = !expanded) => {
-    expanded = value
-    changed.Fire()
-  }
 
   function footer() {
     if (data && !data.settings.footer) return null
     const spoken = []
-    const say = (words, props) => {
-      spoken.push(words)
-      return ui.text(words, { size: 12, ...props })
+    // Icon, meter and value stay together; the fixed value slot keeps digits from moving the meter.
+    const item = (name, title, v) => {
+      spoken.push(`${title} ${shown(v)}${mark(v)}`)
+      return ui.row({ grow: 1, minW: 0, gap: 4, align: "center" }, [
+        icon(name),
+        meter(title, v, 6),
+        value(`${shown(v)}${mark(v)}`, { w: 34, color: color(v) }),
+      ])
     }
-    // Each cell keeps its icon, value and meter together and shares its line evenly.
-    const group = (icon, children) => ui.row({ grow: 1, minW: 0, gap: 4, align: "center" }, [ui.icon(icon, { size: 14, color: "icon-weak" }), ...children])
-    const item = (icon, name, value) => {
-      spoken.push(`${name} ${shown(value)}${mark(value)}`)
-      return group(icon, [
-        ui.text(`${shown(value)}${mark(value)}`, { size: 12, color: color(value) }),
-        value === null ? null : ui.progressBar({ grow: 1, minW: 0, height: 4, value, max: 100, tone: tone(value), label: name }),
-      ].filter(Boolean))
+    const network = () => {
+      spoken.push(`download ${speed(data.rx)}, upload ${speed(data.tx)}`)
+      return ui.row({ w: "full", gap: 4, align: "center" }, [
+        icon("util-down"),
+        value(compact(data.rx), { w: 40 }),
+        icon("util-up"),
+        value(compact(data.tx), { w: 40 }),
+      ])
     }
+    const line = (cells) => (cells.some(Boolean) ? ui.row({ w: "full", minW: 0, gap: 8, align: "center" }, cells.filter(Boolean)) : null)
     const s = data && data.settings
     const disk = data && fullest()
-    // Two fixed lines, so nothing reflows with the sidebar's width.
-    const line = (cells) => (cells.some(Boolean) ? ui.row({ w: "full", minW: 0, gap: 10, align: "center" }, cells.filter(Boolean)) : null)
     const lines = !data
-      ? [hint(error || "Utilization…")]
+      ? [label(error || "Utilization…")]
       : [
           line([
             s.cpu ? item("util-cpu", "CPU", data.cpu) : null,
             s.memory ? item("util-memory", "Memory", memoryPercent()) : null,
             s.disk && disk !== null ? item("util-disk", "Disk", disk) : null,
           ]),
-          line([s.network ? group("util-network", [say(`↓ ${speed(data.rx)}  ↑ ${speed(data.tx)}`, { color: "text-weak", truncate: true, minW: 0 })]) : null]),
-          error ? ui.text("stale", { size: 12, color: "status-warning", help: error }) : null,
+          s.network ? network() : null,
+          error ? ui.text("stale", { size: 11, color: "status-warning", help: error }) : null,
         ].filter(Boolean)
     return ui.col(
       { key: "utilization", w: "full", minW: 0, px: 8, py: 6, gap: 4, radius: 6, hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, expanded ? "hide details" : "show details"].join(", "), onPress: () => expand() },
-      lines.length ? lines : [hint("Utilization")],
+      lines.length ? lines : [label("Utilization")],
     )
   }
 
-  const section = (title, value, extra) => ui.col({ w: "full", gap: 4 }, [
-    ui.row({ w: "full", gap: 8 }, [ui.text(title, { grow: 1, size: 13, weight: "semibold" }), hint(value)]),
-    ...extra,
-  ])
-  const spark = (values, range) => ui.chart({ w: "full", height: 30, kind: "sparkline", series: [{ values }], ...(range ? { range } : {}) })
+  const header = (name, title, text, v = null) =>
+    ui.row({ w: "full", minW: 0, gap: 6, align: "center" }, [icon(name), label(title, { grow: 1, minW: 0, truncate: true }), value(`${text}${mark(v)}`, { color: color(v) })])
 
-  function diskRow(d) {
-    const value = d.used === null ? null : diskPercent(d.used, d.free)
-    return ui.col({ key: d.name, w: "full", gap: 4 }, [
-      ui.row({ w: "full", minW: 0, gap: 8 }, [
-        ui.text(`${d.name} ${d.model}`, { grow: 1, minW: 0, size: 12, truncate: true, help: d.model }),
-        hint(bytes(d.size)),
+  // One thin bar per sample, newest on the right.
+  function graph(values, peak, barColor) {
+    const padded = Array(HISTORY - values.length).fill(null).concat(values)
+    return ui.row({ w: "full", h: 22, gap: 1, align: "end" }, padded.map((v) =>
+      ui.box({ grow: 1, h: v === null ? 0 : Math.max(1, (Math.min(v, peak) / peak) * 22), fill: barColor }),
+    ))
+  }
+
+  const section = (name, title, text, v, values, peak = 100) =>
+    ui.col({ w: "full", gap: 4 }, [header(name, title, text, v), graph(values, peak, color(v, "icon-weak"))])
+
+  function disk(d) {
+    const v = d.used === null ? null : diskPercent(d.used, d.free)
+    return ui.col({ key: d.name, w: "full", gap: 3 }, [
+      ui.row({ w: "full", minW: 0, gap: 6, align: "center" }, [
+        ui.text(d.name, { size: 11, weight: "semibold", color: "text-strong" }),
+        ui.text(d.model, { grow: 1, minW: 0, size: 11, color: "text-weak", truncate: true, help: d.model }),
+        value(v === null ? bytes(d.size) : `${percent(v)}${mark(v)}`, { size: 11, color: color(v) }),
       ]),
-      value === null ? null : hint(`${percent(value)}${mark(value)}: ${bytes(d.used)} of ${bytes(d.used + d.free)}`),
-      d.note ? hint(d.note) : null,
-      value === null ? null : ui.progressBar({ w: "full", value, max: 100, tone: tone(value), label: `${d.name} ${percent(value)} used` }),
+      v === null ? null : ui.row({ w: "full" }, [meter(`${d.name} ${percent(v)} used`, v, 4)]),
+      v === null ? null : caption(`${bytes(d.used)} of ${bytes(d.used + d.free)} used · ${bytes(d.size)} disk`),
+      d.note ? caption(d.note) : null,
     ].filter(Boolean))
+  }
+
+  function disks() {
+    const known = data.disks.filter((d) => d.used !== null)
+    const sum = (key) => known.reduce((a, d) => a + d[key], 0)
+    return ui.col({ w: "full", gap: 6 }, [
+      header("util-disk", "Disks", `${bytes(sum("used"))} / ${bytes(sum("used") + sum("free"))}`),
+      indented(data.disks.map(disk)),
+    ])
   }
 
   function details() {
-    if (!data) return ui.col({ w: "full", pad: 12 }, [hint(error || "Waiting for the server…")])
+    if (!data) return ui.col({ w: "full", pad: 12 }, [label(error || "Waiting for the server…")])
     const s = data.settings
-    return ui.col({ w: "full", pad: 16, gap: 12, maxH: 560, scrollY: true }, [
-      hint(`${data.host} · up ${duration(data.uptime)} · load ${data.load.map((n) => n.toFixed(2)).join(" ")}`),
-      s.cpu ? section("CPU", shown(data.cpu), [spark(history.cpu, [0, 100])]) : null,
-      s.memory ? section("Memory", `${bytes(data.memory.used)} of ${bytes(data.memory.total)}`, [spark(history.memory, [0, 100])]) : null,
-      s.network ? section("Download", speed(data.rx), [spark(history.rx)]) : null,
-      s.network ? section("Upload", speed(data.tx), [spark(history.tx)]) : null,
-      s.disk ? section("Disks", `${data.disks.length}`, data.disks.map(diskRow)) : null,
+    const peak = (values) => Math.max(1, ...values)
+    return ui.col({ w: "full", pad: 12, gap: 12, maxH: 520, scrollY: true }, [
+      ui.col({ w: "full", gap: 2 }, [
+        ui.text(data.host, { size: 13, weight: "semibold", color: "text-strong" }),
+        caption(`up ${duration(data.uptime)} · load ${data.load.map((n) => n.toFixed(2)).join(" ")}`),
+      ]),
+      s.cpu ? section("util-cpu", "CPU", shown(data.cpu), data.cpu, history.cpu) : null,
+      s.memory ? section("util-memory", `RAM · ${bytes(data.memory.used)} / ${bytes(data.memory.total)}`, percent(memoryPercent()), memoryPercent(), history.memory) : null,
+      s.network ? section("util-down", "Download", speed(data.rx), null, history.rx, peak(history.rx)) : null,
+      s.network ? section("util-up", "Upload", speed(data.tx), null, history.tx, peak(history.tx)) : null,
+      s.disk ? disks() : null,
     ].filter(Boolean))
   }
 
-  const row = (id, title, control, description) => ui.settingsRow({ id, title, ...(description ? { description } : {}) }, control)
+  const row = (id, title, control) => ui.settingsRow({ id, title }, control)
   const toggle = (key, title) => row(key, title, ui.switch({ key, label: title, checked: data.settings[key], onChange: (e) => configure({ [key]: e.checked }) }))
   const choice = (key, title, values, suffix) => row(key, title, ui.select({
     key,
@@ -165,7 +213,7 @@ module.exports = plugin.defineWindow((ctx) => {
   }))
 
   function settings() {
-    if (!data) return ui.col({ w: "full" }, [hint(error || "Waiting for the server…")])
+    if (!data) return ui.col({ w: "full" }, [label(error || "Waiting for the server…")])
     return ui.col({ w: "full", gap: 20 }, [
       ui.settingsList({ title: "Sidebar" }, [
         toggle("footer", "Show in sidebar"),
@@ -185,9 +233,9 @@ module.exports = plugin.defineWindow((ctx) => {
   // A floating card at the side: the app stays usable while it shows.
   function card() {
     if (!expanded) return null
-    return ui.col({ w: 320, radius: 10, border: "border-base", fill: "surface-1", pin: { right: 12, bottom: 12 } }, [
-      ui.row({ w: "full", px: 16, pt: 12, align: "center" }, [
-        ui.text("Utilization", { grow: 1, weight: "semibold" }),
+    return ui.col({ w: 300, radius: 10, border: "border-base", fill: "surface-1", pin: { right: 12, bottom: 12 } }, [
+      ui.row({ w: "full", px: 12, pt: 10, align: "center" }, [
+        label("Utilization", { grow: 1 }),
         ui.button({ key: "close", text: "Close", size: "small", onPress: () => expand(false) }),
       ]),
       details(),
@@ -200,7 +248,7 @@ module.exports = plugin.defineWindow((ctx) => {
   ctx.AddCommand({ id: "details", title: "Utilization: show details", run: () => expand() })
 
   App.VisibilityChanged.Connect((state) => {
-    visible = state !== false && state !== "hidden"
+    visible = state !== false
   })
 
   task.spawn(async () => {

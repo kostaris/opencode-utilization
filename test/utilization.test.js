@@ -114,5 +114,5 @@ test("GUI renders footer, details and settings", async (t) => {
   assert.equal(render("card"), null)
   render("footer").args[0].onPress()
   const shown = JSON.stringify(specs.map((s) => s.render?.()))
-  for (const text of ["CPU 95%", "sdb", "not mounted directly", "Refresh every"]) assert.ok(shown.includes(text), text)
+  for (const text of ["CPU 95%", "sdb", "sda", "Refresh every"]) assert.ok(shown.includes(text), text)
 })
