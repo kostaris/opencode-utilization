@@ -20,7 +20,6 @@ const diskPercent = (used, free) => (used + free ? (100 * used) / (used + free) 
 
 module.exports = plugin.defineWindow((ctx) => {
   const Server = ctx.GetService("Server")
-  const Dialog = ctx.GetService("Dialog")
   const Toast = ctx.GetService("Toast")
   const App = ctx.GetService("App")
   const changed = ctx.CreateSignal()
@@ -80,7 +79,11 @@ module.exports = plugin.defineWindow((ctx) => {
   const shown = (value) => (value === null ? "…" : percent(value))
   const speed = (value) => (value === null ? "…" : `${bytes(value)}/s`)
 
-  const open = () => Dialog.Open("details")
+  let expanded = false
+  const expand = (value = !expanded) => {
+    expanded = value
+    changed.Fire()
+  }
 
   function footer() {
     if (data && !data.settings.footer) return null
@@ -89,28 +92,33 @@ module.exports = plugin.defineWindow((ctx) => {
       spoken.push(words)
       return ui.text(words, { size: 12, ...props })
     }
-    const group = (icon, children) => ui.row({ gap: 4, align: "center" }, [ui.icon(icon, { size: 14, color: "icon-weak" }), ...children])
+    // Each cell keeps its icon, value and meter together and shares its line evenly.
+    const group = (icon, children) => ui.row({ grow: 1, minW: 0, gap: 4, align: "center" }, [ui.icon(icon, { size: 14, color: "icon-weak" }), ...children])
     const item = (icon, name, value) => {
       spoken.push(`${name} ${shown(value)}${mark(value)}`)
       return group(icon, [
         ui.text(`${shown(value)}${mark(value)}`, { size: 12, color: color(value) }),
-        value === null ? null : ui.progressBar({ w: 24, height: 4, value, max: 100, tone: tone(value), label: name }),
+        value === null ? null : ui.progressBar({ grow: 1, minW: 0, height: 4, value, max: 100, tone: tone(value), label: name }),
       ].filter(Boolean))
     }
     const s = data && data.settings
     const disk = data && fullest()
-    const items = !data
+    // Two fixed lines, so nothing reflows with the sidebar's width.
+    const line = (cells) => (cells.some(Boolean) ? ui.row({ w: "full", minW: 0, gap: 10, align: "center" }, cells.filter(Boolean)) : null)
+    const lines = !data
       ? [hint(error || "Utilization…")]
       : [
-          s.cpu ? item("util-cpu", "CPU", data.cpu) : null,
-          s.memory ? item("util-memory", "Memory", memoryPercent()) : null,
-          s.disk && disk !== null ? item("util-disk", "Disk", disk) : null,
-          s.network ? group("util-network", [say(`↓ ${speed(data.rx)} ↑ ${speed(data.tx)}`, { color: "text-weak" })]) : null,
+          line([
+            s.cpu ? item("util-cpu", "CPU", data.cpu) : null,
+            s.memory ? item("util-memory", "Memory", memoryPercent()) : null,
+            s.disk && disk !== null ? item("util-disk", "Disk", disk) : null,
+          ]),
+          line([s.network ? group("util-network", [say(`↓ ${speed(data.rx)}  ↑ ${speed(data.tx)}`, { color: "text-weak", truncate: true, minW: 0 })]) : null]),
           error ? ui.text("stale", { size: 12, color: "status-warning", help: error }) : null,
         ].filter(Boolean)
-    return ui.row(
-      { key: "utilization", w: "full", minW: 0, px: 8, py: 6, gap: 10, wrap: true, align: "center", radius: 6, hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, "show details"].join(", "), onPress: open },
-      items.length ? items : [hint("Utilization")],
+    return ui.col(
+      { key: "utilization", w: "full", minW: 0, px: 8, py: 6, gap: 4, radius: 6, hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, expanded ? "hide details" : "show details"].join(", "), onPress: () => expand() },
+      lines.length ? lines : [hint("Utilization")],
     )
   }
 
@@ -127,8 +135,9 @@ module.exports = plugin.defineWindow((ctx) => {
         ui.text(`${d.name} ${d.model}`, { grow: 1, minW: 0, size: 12, truncate: true, help: d.model }),
         hint(bytes(d.size)),
       ]),
-      value === null ? null : hint(`${percent(value)}${mark(value)}: ${bytes(d.used)} of ${bytes(d.used + d.free)} mounted`),
-      value === null ? hint("not mounted directly") : ui.progressBar({ w: "full", value, max: 100, tone: tone(value), label: `${d.name} ${percent(value)} used` }),
+      value === null ? null : hint(`${percent(value)}${mark(value)}: ${bytes(d.used)} of ${bytes(d.used + d.free)}`),
+      d.note ? hint(d.note) : null,
+      value === null ? null : ui.progressBar({ w: "full", value, max: 100, tone: tone(value), label: `${d.name} ${percent(value)} used` }),
     ].filter(Boolean))
   }
 
@@ -173,10 +182,22 @@ module.exports = plugin.defineWindow((ctx) => {
     ])
   }
 
+  // A floating card at the side: the app stays usable while it shows.
+  function card() {
+    if (!expanded) return null
+    return ui.col({ w: 320, radius: 10, border: "border-base", fill: "surface-1", pin: { right: 12, bottom: 12 } }, [
+      ui.row({ w: "full", px: 16, pt: 12, align: "center" }, [
+        ui.text("Utilization", { grow: 1, weight: "semibold" }),
+        ui.button({ key: "close", text: "Close", size: "small", onPress: () => expand(false) }),
+      ]),
+      details(),
+    ])
+  }
+
   ctx.AddSlot({ id: "footer", at: "sidebar.footer", render: footer })
-  ctx.AddDialog({ id: "details", title: "Utilization", render: details })
+  ctx.AddSlot({ id: "card", at: "window.overlay", render: card })
   ctx.AddSettingsPage({ id: "settings", title: "Utilization", description: "Usage of the machine the OpenCode server runs on", render: settings })
-  ctx.AddCommand({ id: "details", title: "Utilization: show details", run: open })
+  ctx.AddCommand({ id: "details", title: "Utilization: show details", run: () => expand() })
 
   App.VisibilityChanged.Connect((state) => {
     visible = state !== false && state !== "hidden"

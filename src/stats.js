@@ -1,4 +1,5 @@
 // Host counters from Linux /proc and /sys. `root` exists so tests can use a fixture tree.
+import { execFile } from "node:child_process"
 import { readdir, readFile, realpath, stat, statfs } from "node:fs/promises"
 import { loadavg, uptime } from "node:os"
 
@@ -48,11 +49,34 @@ async function filesystems(root) {
   return out
 }
 
+// ZFS pool name to usage. Needs /dev/zfs, which sandboxed services often hide.
+const zpools = () =>
+  new Promise((resolve) => {
+    execFile("zpool", ["list", "-Hp", "-o", "name,alloc,free"], { timeout: 3000 }, (error, out) => {
+      const rows = error ? [] : out.trim().split("\n").map((line) => line.split("\t"))
+      resolve(new Map(rows.map(([name, used, free]) => [name, { used: Number(used), free: Number(free) }])))
+    })
+  })
+
+// What udev recorded about a block device: filesystem type, label, block and filesystem size.
+async function probe(root, dir) {
+  const data = await text(`${root}/run/udev/data/b${await text(`${dir}/dev`)}`)
+  return Object.fromEntries([...data.matchAll(/^E:ID_FS_(\w+)=(.*)$/gm)].map((m) => [m[1], m[2]]))
+}
+
+// An ext4 filesystem mounted where we cannot reach it still lists free blocks per group.
+// Filesystem overhead counts as used, so this reads slightly higher than df.
+async function ext4Usage(root, name, fs) {
+  const groups = [...(await text(`${root}/proc/fs/ext4/${name}/mb_groups`)).matchAll(/^#\d+\s*:\s*(\d+)/gm)]
+  const free = groups.reduce((a, g) => a + Number(g[1]), 0) * Number(fs.BLOCKSIZE)
+  return groups.length && Number(fs.SIZE) ? { used: Math.max(0, Number(fs.SIZE) - free), free } : null
+}
+
 // Physical and virtual hardware disks: they have a `device` link; loop, ram, dm and md do not.
-// ponytail: usage covers filesystems mounted straight from a disk or its partitions; LVM, LUKS,
-// md and ZFS members report no usage. Follow /sys/block/*/holders if that is ever needed.
-export async function disks(root = "") {
+// ponytail: LVM, LUKS and md members report no usage. Follow /sys/block/*/holders if needed.
+export async function disks(root = "", pools = zpools) {
   const mounted = await filesystems(root)
+  const zfs = await pools()
   const names = await readdir(`${root}/sys/block`).catch(() => [])
   const list = await Promise.all(
     names.sort().map(async (name) => {
@@ -62,9 +86,20 @@ export async function disks(root = "") {
       if (!entries.includes("device") || (await text(`${dir}/device/type`)) === "5") return null
       const size = Number(await text(`${dir}/size`)) * 512
       if (!size) return null
-      const parts = [name, ...entries.filter((e) => e.startsWith(name))].map((p) => mounted.get(p)).filter(Boolean)
-      const sum = (key) => (parts.length ? parts.reduce((a, p) => a + p[key], 0) : null)
-      return { name, model: await text(`${dir}/device/model`), size, used: sum("used"), free: sum("free") }
+      const usage = new Map()
+      const notes = new Set()
+      for (const part of [name, ...entries.filter((e) => e.startsWith(name))]) {
+        const fs = await probe(root, part === name ? dir : `${dir}/${part}`)
+        const pool = fs.TYPE === "zfs_member" ? fs.LABEL : undefined
+        const found = mounted.get(part) ?? (pool ? zfs.get(pool) : fs.TYPE === "ext4" ? await ext4Usage(root, part, fs) : null)
+        if (pool) notes.add(`ZFS pool ${pool}`)
+        if (found) usage.set(pool ?? part, found)
+        else if (pool) notes.add("usage needs access to /dev/zfs")
+        else if (fs.TYPE) notes.add(`${fs.TYPE}: usage not visible to the server`)
+      }
+      const sum = (key) => (usage.size ? [...usage.values()].reduce((a, p) => a + p[key], 0) : null)
+      const note = [...notes].join(", ") || (usage.size ? "" : "no filesystem found")
+      return { name, model: await text(`${dir}/device/model`), size, used: sum("used"), free: sum("free"), note }
     }),
   )
   return list.filter(Boolean)

@@ -29,12 +29,25 @@ test("disks: hardware disks only, usage from directly mounted partitions", async
     "sys/block/dm-0/size": "100",
     "dev/sda1": "",
     mnt: "",
+    // An ext4 disk we cannot reach, and a ZFS member.
+    "sys/block/sdc/size": "8192",
+    "sys/block/sdc/device/model": "Hidden",
+    "sys/block/sdc/dev": "8:32",
+    "run/udev/data/b8:32": "E:ID_FS_TYPE=ext4\nE:ID_FS_BLOCKSIZE=4096\nE:ID_FS_SIZE=409600\n",
+    "proc/fs/ext4/sdc/mb_groups": "#group: free frags\n#0 : 30 1\n#1 : 10 1\n",
+    "sys/block/sdd/size": "8192",
+    "sys/block/sdd/device/model": "Pool",
+    "sys/block/sdd/dev": "8:48",
+    "run/udev/data/b8:48": "E:ID_FS_TYPE=zfs_member\nE:ID_FS_LABEL=tank\n",
     "proc/mounts": "/dev/sda1 /mnt ext4 rw 0 0\n/dev/sda1 /mnt ext4 rw 0 0\n",
   })
   await mkdir(join(root, "dev/disk"))
   await symlink("../sda1", join(root, "dev/disk/alias"))
-  const list = await disks(root)
-  assert.deepEqual(list.map((d) => [d.name, d.model, d.size]), [["sda", "Disk A", 1048576], ["sdb", "Unmounted", 2097152]])
+  const list = await disks(root, async () => new Map([["tank", { used: 7, free: 3 }]]))
+  assert.deepEqual(list.map((d) => d.name), ["sda", "sdb", "sdc", "sdd"])
+  assert.deepEqual([list[0].model, list[0].size], ["Disk A", 1048576])
+  assert.deepEqual([list[2].used, list[2].free], [245760, 163840])
+  assert.deepEqual([list[3].used, list[3].free, list[3].note], [7, 3, "ZFS pool tank"])
   assert.ok(list[0].used >= 0 && list[0].free >= 0)
   assert.equal(list[1].used, null)
 })
@@ -96,6 +109,10 @@ test("GUI renders footer, details and settings", async (t) => {
   module.exports(ctx)
   loop()
   await new Promise(setImmediate)
+  // The side card shows only after the sidebar button is pressed.
+  const render = (id) => specs.find((s) => s.id === id && s.at).render()
+  assert.equal(render("card"), null)
+  render("footer").args[0].onPress()
   const shown = JSON.stringify(specs.map((s) => s.render?.()))
   for (const text of ["CPU 95%", "sdb", "not mounted directly", "Refresh every"]) assert.ok(shown.includes(text), text)
 })
