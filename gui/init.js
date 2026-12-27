@@ -183,11 +183,11 @@ module.exports = plugin.defineWindow((ctx) => {
   const header = (name, title, text, v = null) =>
     ui.row({ w: "full", minW: 0, gap: 6, align: "center" }, [icon(name), label(title, { grow: 1, minW: 0, truncate: true }), value(`${text}${mark(v)}`, { color: color(v) })])
 
-  // One thin bar per sample, newest on the right.
+  // One thin bar per sample, newest on the right. Missing and zero samples keep a 1pt baseline.
   function graph(values, peak, barColor) {
     const padded = Array(HISTORY - values.length).fill(null).concat(values)
     return ui.row({ w: "full", h: 22, gap: 1, align: "end" }, padded.map((v) =>
-      ui.box({ grow: 1, h: v === null ? 0 : Math.max(1, (Math.min(v, peak) / peak) * 22), fill: barColor }),
+      ui.box({ grow: 1, h: Math.max(1, (Math.min(v ?? 0, peak) / peak) * 22), fill: barColor }),
     ))
   }
 
