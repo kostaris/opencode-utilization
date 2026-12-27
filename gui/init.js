@@ -106,12 +106,14 @@ module.exports = plugin.defineWindow((ctx) => {
   const label = (text, props) => ui.text(text, { size: 12, color: "text-weak", ...props })
   const caption = (text) => ui.text(text, { size: 11, color: "text-weak", wrap: true })
   const meter = (name, v, height) => ui.progressBar({ grow: 1, minW: 0, height, value: v || 0, max: 100, tone: tone(v), label: name })
-  const indented = (children) => ui.col({ w: "full", pl: INDENT, gap: 3 }, children)
 
-  // The fullest disk, so that an empty one cannot hide it.
-  const fullest = () => {
+  // All disks that report usage, added together.
+  const combined = () => {
     const known = data.disks.filter((d) => d.used !== null)
-    return known.length ? Math.max(...known.map((d) => diskPercent(d.used, d.free))) : null
+    const sum = (key) => known.reduce((a, d) => a + d[key], 0)
+    const used = sum("used")
+    const free = sum("free")
+    return { used, total: used + free, percent: known.length ? diskPercent(used, free) : null }
   }
 
   // Compact form for the top bar: ( icon % | icon % | icon % ).
@@ -119,7 +121,7 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!data || data.settings.titlebar === "never") return null
     if (data.settings.titlebar === "auto" && tick - sidebarSeen < 2) return null
     const s = data.settings
-    const disk = fullest()
+    const disk = combined().percent
     const items = [
       s.cpu ? ["util-cpu", "CPU", data.cpu] : null,
       s.memory ? ["util-memory", "Memory", memoryPercent()] : null,
@@ -162,7 +164,7 @@ module.exports = plugin.defineWindow((ctx) => {
     // The meters and the network are two groups: side by side when both minimum widths fit, else stacked.
     const line = (cells) => (cells.some(Boolean) ? ui.row({ grow: 1, minW: 200, maxW: 340, gap: 8, align: "center" }, cells.filter(Boolean)) : null)
     const s = data && data.settings
-    const disk = data && fullest()
+    const disk = data && combined().percent
     const lines = !data
       ? [label(error || "Utilization…")]
       : [
@@ -196,27 +198,30 @@ module.exports = plugin.defineWindow((ctx) => {
 
   function disk(d) {
     const v = d.used === null ? null : diskPercent(d.used, d.free)
+    // PATH and percentage, then the meter (or why there is none), then device and amounts.
     return ui.col({ key: d.name, w: "full", gap: 3 }, [
       ui.row({ w: "full", minW: 0, gap: 6, align: "center" }, [
-        // Path bright, device name grey; an unmounted disk has only its name.
-        ui.row({ grow: 1, minW: 0, gap: 6, align: "center" }, [
-          d.mount ? ui.text(d.mount, { minW: 0, shrink: true, size: 11, weight: "semibold", color: "text-strong", truncate: true, help: d.mount }) : null,
-          ui.text(d.name, { size: 11, color: "text-weak", noWrap: true, help: d.model }),
-        ].filter(Boolean)),
-        value(v === null ? bytes(d.size) : `${percent(v)}${mark(v)}`, { size: 11, color: color(v) }),
+        ui.text(d.mount || "not mounted", { grow: 1, minW: 0, size: 11, weight: "semibold", color: d.mount ? "text-strong" : "text-weak", truncate: true, help: d.mount }),
+        value(v === null ? "?" : `${percent(v)}${mark(v)}`, { size: 11, color: color(v) }),
       ]),
-      v === null ? null : ui.row({ w: "full" }, [meter(`${d.name} ${percent(v)} used`, v, 4)]),
-      v === null ? null : caption(`${bytes(d.used)} of ${bytes(d.used + d.free)} used · ${bytes(d.size)} disk`),
-      d.note ? caption(d.note) : null,
-    ].filter(Boolean))
+      v === null
+        ? ui.box({ w: "full", px: 6, py: 2, radius: 4, border: "status-danger" }, [
+            ui.text(/access|not visible/.test(d.note) ? "permission error" : "no filesystem", { size: 11, color: "status-danger", help: d.note }),
+          ])
+        : ui.row({ w: "full" }, [meter(`${d.name} ${percent(v)} used`, v, 4)]),
+      ui.row({ w: "full", gap: 6 }, [
+        ui.text(d.name, { w: 56, size: 11, color: "text-weak", noWrap: true, help: d.model }),
+        caption(v === null ? `? of ${bytes(d.size)} used` : `${bytes(d.used)} of ${bytes(d.used + d.free)} used`),
+      ]),
+    ])
   }
 
   function disks() {
-    const known = data.disks.filter((d) => d.used !== null)
-    const sum = (key) => known.reduce((a, d) => a + d[key], 0)
+    const all = combined()
     return ui.col({ w: "full", gap: 6 }, [
-      header("util-disk", "Disks", `${bytes(sum("used"))} / ${bytes(sum("used") + sum("free"))}`),
-      indented(data.disks.map(disk)),
+      header("util-disk", "Disks", `${bytes(all.used)} / ${bytes(all.total)}`),
+      // A line's worth of space between disks.
+      ui.col({ w: "full", pl: INDENT, gap: 14 }, data.disks.map(disk)),
     ])
   }
 
