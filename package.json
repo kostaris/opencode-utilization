@@ -1,6 +1,6 @@
 {
   "name": "opencode-utilization",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "OpenCode plugin: CPU, memory, disk and network utilization of the server host in the sidebar",
   "author": "Alexandros Kostaris",
   "license": "MIT",
