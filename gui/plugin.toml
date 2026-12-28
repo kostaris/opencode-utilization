@@ -1,6 +1,6 @@
 id = "utilization"
 name = "Utilization"
-version = "0.1.0"
+version = "0.1.1"
 contract = "1.23"
 description = "CPU, memory, disk and network usage of the OpenCode server host"
 entry = "init.js"
