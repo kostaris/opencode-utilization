@@ -175,8 +175,16 @@ module.exports = plugin.defineWindow((ctx) => {
             s.disk && disk !== null ? item("util-disk", "Disk", disk) : null,
           ]),
           s.network ? network() : null,
-          error ? ui.text("stale", { size: 11, color: "status-warning", help: error }) : null,
         ].filter(Boolean)
+    // "stale" shares the last row, pushed to its right edge.
+    if (data && error) {
+      const last = lines.pop()
+      lines.push(ui.row({ grow: 1, minW: 200, gap: 4, align: "center" }, [
+        last,
+        ui.box({ grow: 1 }),
+        ui.text("stale", { size: 11, color: "status-warning", noWrap: true, help: error }),
+      ].filter(Boolean)))
+    }
     return ui.row(
       { key: "utilization", w: "full", minW: 0, px: 8, py: 6, gap: 12, wrap: true, align: "center", radius: 6, hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, expanded ? "hide details" : "show details"].join(", "), onPress: () => expand() },
       lines.length ? lines : [label("Utilization")],
