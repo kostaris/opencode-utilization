@@ -96,8 +96,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const hot = (value) => value !== null && value >= data.settings.warn
   const tone = (value) => (value >= data.settings.critical ? "danger" : hot(value) ? "warning" : "neutral")
   const color = (value, normal = "text-strong") => (hot(value) ? `status-${tone(value)}` : normal)
-  // Text marker, so that a warning does not rest on color alone.
-  const mark = (value) => (value !== null && value >= data.settings.critical ? " !!" : hot(value) ? " !" : "")
+  const severity = (value) => hot(value) ? `, ${tone(value) === "danger" ? "critical" : "warning"}` : ""
   const shown = (value) => (value === null ? "…" : percent(value))
   const speed = (value) => (value === null ? "…" : `${bytes(value)}/s`)
 
@@ -130,9 +129,9 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!items.length) return null
     const cells = items.flatMap(([name, , v], i) => [
       i ? label("|", { color: "text-weaker" }) : null,
-      ui.row({ gap: 4, align: "center" }, [icon(name), value(`${shown(v)}${name === "util-disk" ? "" : mark(v)}`, { color: color(v) })]),
+      ui.row({ gap: 4, align: "center" }, [icon(name), value(shown(v), { color: color(v) })]),
     ]).filter(Boolean)
-    const spoken = items.map(([, title, v]) => `${title} ${shown(v)}${mark(v)}`)
+    const spoken = items.map(([, title, v]) => `${title} ${shown(v)}${severity(v)}`)
     return ui.row(
       { key: "utilization-pill", h: 26, px: 10, gap: 6, align: "center", radius: 13, border: "border-base", hover: "surface-hover", press: "surface-press", focusable: true, role: "button", cursor: "pointer", label: ["Utilization", ...spoken, expanded ? "hide details" : "show details"].join(", "), onPress: () => expand(!expanded, true) },
       cells,
@@ -145,11 +144,11 @@ module.exports = plugin.defineWindow((ctx) => {
     const spoken = []
     // Icon, meter and value stay together; the fixed value slot keeps digits from moving the meter.
     const item = (name, title, v) => {
-      spoken.push(`${title} ${shown(v)}${mark(v)}`)
+      spoken.push(`${title} ${shown(v)}${severity(v)}`)
       return ui.row({ grow: 1, minW: 0, gap: 4, align: "center" }, [
         icon(name),
         meter(title, v, 6),
-        value(`${shown(v)}${name === "util-disk" ? "" : mark(v)}`, { w: 34, color: color(v) }),
+        value(shown(v), { w: 34, color: color(v) }),
       ])
     }
     const network = () => {
@@ -183,7 +182,7 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   const header = (name, title, text, v = null) =>
-    ui.row({ w: "full", minW: 0, gap: 6, align: "center" }, [icon(name), label(title, { grow: 1, minW: 0, truncate: true }), value(`${text}${mark(v)}`, { color: color(v) })])
+    ui.row({ w: "full", minW: 0, gap: 6, align: "center" }, [icon(name), label(title, { grow: 1, minW: 0, truncate: true }), value(text, { color: color(v), label: `${text}${severity(v)}` })])
 
   // One thin bar per sample, newest on the right. Missing and zero samples keep a 1pt baseline.
   function graph(values, peak, barColor) {
