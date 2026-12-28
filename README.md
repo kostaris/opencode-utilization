@@ -9,7 +9,7 @@ CPU, memory, disk and network usage of the machine the OpenCode server runs on, 
 { "plugins": ["opencode-utilization@0.1.1"] }
 ```
 
-Then accept the plugin prompt. Options are under **Settings > Utilization**: visibility per metric, details card side, top-bar pill (by default shown when the sidebar is not), refresh interval, warning and critical thresholds. They are stored on the server in `$XDG_CONFIG_HOME/opencode/utilization.json` and shared by all clients.
+Then accept the plugin prompt. Options are under **Settings > Utilization**: visibility per metric, details card side, outside-click dismissal (on by default; pin the card to keep it open), top-bar pill (by default shown when the sidebar is not), refresh interval, warning and critical thresholds. They are stored on the server in `$XDG_CONFIG_HOME/opencode/utilization.json` and shared by all clients.
 
 ## Requirements and limits
 

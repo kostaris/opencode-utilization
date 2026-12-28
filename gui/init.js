@@ -43,6 +43,7 @@ module.exports = plugin.defineWindow((ctx) => {
   let saves = 0
   let visible = true
   let expanded = false
+  let sticky = false
   let fromTitlebar = false
   // ponytail: no API reports the tab layout, so "the sidebar stopped drawing us" stands in for it.
   // It lags up to two refreshes after a switch; the "titlebar" setting overrides it.
@@ -145,10 +146,11 @@ module.exports = plugin.defineWindow((ctx) => {
     // Icon, meter and value stay together; the fixed value slot keeps digits from moving the meter.
     const item = (name, title, v) => {
       spoken.push(`${title} ${shown(v)}${severity(v)}`)
-      return ui.row({ grow: 1, minW: 0, gap: 4, align: "center" }, [
+      // If an icon-sized meter cannot fit, wrap it onto a clipped second line.
+      return ui.row({ grow: 1, minW: ICON + 34 + 4, h: ICON, gap: 4, wrap: true, clip: true, align: "center" }, [
         icon(name),
-        meter(title, v, 6),
         value(shown(v), { w: 34, color: color(v) }),
+        ui.row({ grow: 1, minW: ICON, h: ICON, align: "center" }, [meter(title, v, 6)]),
       ])
     }
     const network = () => {
@@ -259,6 +261,7 @@ module.exports = plugin.defineWindow((ctx) => {
         toggle("memory", "Memory"),
         toggle("disk", "Disks"),
         toggle("network", "Network"),
+        toggle("autoClose", "Close details on outside click"),
         row("side", "Details card side", ui.select({
           key: "side",
           label: "Details card side",
@@ -286,14 +289,21 @@ module.exports = plugin.defineWindow((ctx) => {
   function card(_, props) {
     if (!expanded) return null
     // On the left it sits above the sidebar button, so that stays reachable.
-    const pin = fromTitlebar ? { right: 12, top: 48 } : data && data.settings.side === "right" ? { right: 12, bottom: 12 } : { left: 12, bottom: 130 }
-    return ui.col({ w: 300, radius: 10, border: "border-base", fill: "surface-1", pin }, [
+    const pin = fromTitlebar ? { right: 12, top: 48 } : data && data.settings.side === "right" ? { right: 12, bottom: 12 } : { left: 12, bottom: 78 }
+    const panel = ui.col({ w: 300, radius: 10, border: "border-base", fill: "surface-1", pin }, [
       ui.row({ w: "full", px: 12, pt: 10, align: "center" }, [
         label("Utilization", { grow: 1 }),
+        ui.iconButton({ key: "pin-details", icon: "util-pin", size: "small", pressed: sticky, color: sticky ? "accent" : "icon-weak", label: sticky ? "Unpin details" : "Pin details", onPress: () => { sticky = !sticky; changed.Fire() } }),
         ui.button({ key: "close", text: "Close", size: "small", onPress: () => expand(false) }),
       ]),
       // Fits short windows too: leave room for the pinned offset and the card's header.
       details(Math.max(120, Math.min(520, (props?.height || Infinity) - (pin.top ?? pin.bottom) - 52))),
+    ])
+    if (sticky || data?.settings.autoClose === false) return panel
+    // The transparent backdrop consumes the dismissal click; pinned cards have no backdrop.
+    return ui.box({ w: "full", h: "full" }, [
+      ui.box({ pin: { top: 0, right: 0, bottom: 0, left: 0 }, onPress: () => expand(false) }),
+      panel,
     ])
   }
 

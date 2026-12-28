@@ -123,6 +123,12 @@ test("GUI renders footer, details and settings", async (t) => {
   const render = (id) => specs.find((s) => s.id === id && s.at).render()
   assert.equal(render("card"), null)
   render("footer").args[0].onPress()
+  const [backdrop, panel] = render("card").args[1]
+  backdrop.args[0].onPress()
+  assert.equal(render("card"), null)
+  render("footer").args[0].onPress()
+  panel.args[1][0].args[1][1].args[0].onPress()
+  assert.equal(render("card").node, "col", "pin removes the dismissal backdrop")
   const shown = JSON.stringify(specs.map((s) => s.render?.()))
   for (const text of ["CPU 95%", "sdb", "sda", "Refresh every"]) assert.ok(shown.includes(text), text)
 })

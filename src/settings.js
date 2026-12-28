@@ -6,6 +6,7 @@ export const OPTIONS = {
   disk: [true, false],
   network: [true, false],
   side: ["left", "right"],
+  autoClose: [true, false],
   titlebar: ["auto", "always", "never"],
   interval: [2, 5, 10, 30],
   warn: [70, 50, 60],
