@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.2.0
+
+- Rework disk and volume detection: match mounts by device number instead of `/dev` paths, merge partitions per disk, and report LVM/md volumes on their own.
+- Show one row per ZFS pool. Without `/dev/zfs`, single-device pools are sized from the partition and dataset free space; multi-device pools show the mounted-dataset sum.
+- Name disks by host mount points, including ones hidden from the server, and sort rows by mount point.
+- Truncate long disk names, right-align amounts, and space the details card buttons.
+
 ## 0.1.2
 
 - Hide sidebar meters when space is tight and move the details card closer to its trigger.
