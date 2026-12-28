@@ -290,7 +290,7 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!expanded) return null
     // On the left it sits above the sidebar button, so that stays reachable.
     const pin = fromTitlebar ? { right: 12, top: 48 } : data && data.settings.side === "right" ? { right: 12, bottom: 12 } : { left: 12, bottom: 78 }
-    const panel = ui.col({ w: 300, radius: 10, border: "border-base", fill: "surface-1", pin }, [
+    const panel = ui.col({ key: "details-panel", w: 300, radius: 10, border: "border-base", fill: "surface-1", pin }, [
       ui.row({ w: "full", px: 12, pt: 10, align: "center" }, [
         label("Utilization", { grow: 1 }),
         ui.iconButton({ key: "pin-details", icon: "util-pin", size: "small", pressed: sticky, color: sticky ? "accent" : "icon-weak", label: sticky ? "Unpin details" : "Pin details", onPress: () => { sticky = !sticky; changed.Fire() } }),
@@ -299,12 +299,12 @@ module.exports = plugin.defineWindow((ctx) => {
       // Fits short windows too: leave room for the pinned offset and the card's header.
       details(Math.max(120, Math.min(520, (props?.height || Infinity) - (pin.top ?? pin.bottom) - 52))),
     ])
-    if (sticky || data?.settings.autoClose === false) return panel
-    // The transparent backdrop consumes the dismissal click; pinned cards have no backdrop.
-    return ui.box({ w: "full", h: "full" }, [
-      ui.box({ pin: { top: 0, right: 0, bottom: 0, left: 0 }, onPress: () => expand(false) }),
+    // Keep the card under the same parent when pinning; only the backdrop changes.
+    const dismiss = !sticky && data?.settings.autoClose !== false
+    return ui.box({ key: "details-overlay", w: "full", h: "full" }, [
+      dismiss ? ui.box({ key: "details-backdrop", pin: { top: 0, right: 0, bottom: 0, left: 0 }, onPress: () => expand(false) }) : null,
       panel,
-    ])
+    ].filter(Boolean))
   }
 
   ctx.AddSlot({ id: "footer", at: "sidebar.footer", render: footer })
