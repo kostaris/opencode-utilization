@@ -6,7 +6,7 @@ CPU, memory, disk and network usage of the machine the OpenCode server runs on, 
 
 ```jsonc
 // opencode.json
-{ "plugins": ["opencode-utilization@0.1.2"] }
+{ "plugins": ["opencode-utilization@0.2.0"] }
 ```
 
 Then accept the plugin prompt. Options are under **Settings > Utilization**: visibility per metric, details card side, outside-click dismissal (on by default; pin the card to keep it open), top-bar pill (by default shown when the sidebar is not), refresh interval, warning and critical thresholds. They are stored on the server in `$XDG_CONFIG_HOME/opencode/utilization.json` and shared by all clients.
@@ -14,11 +14,11 @@ Then accept the plugin prompt. Options are under **Settings > Utilization**: vis
 ## Requirements and limits
 
 - Linux server, OpenCode 2.6.7 or later. The GUI plugin API is experimental and may change.
-- Disks are physical or virtual drives from `/sys/block` (no optical drives, loop, RAM, LVM or md devices).
-- Disk usage comes from mounted filesystems; unreachable ext4 ones are read from `/proc/fs/ext4`; ZFS pools need `zpool` and access to `/dev/zfs` (a pool spanning several disks shows the pool's usage on each). Other cases show why usage is missing.
+- Mounted storage comes first. The service joins `/proc/self/mountinfo` and, where readable, `/proc/1/mountinfo` to `/sys/block` by major/minor, without resolving `/dev` aliases. Partitions are merged into their parent disk; mounted LVM/md and other stacked devices own their usage instead of charging it to each member. Optical, loop and RAM devices are omitted.
+- Reachable mounts use `statfs`. Unreachable ext4 filesystems can use `/proc/fs/ext4` plus cached udev metadata; this is an allocator estimate, not writable free space. Block capacity alone cannot establish free space. Partial groups total only known filesystems.
+- One row per ZFS pool, labeled with the pool's own mount, else a public path, else one under the server user's home (as `~/`); member disks and datasets get no rows. Usage comes from `zpool` when `/dev/zfs` is accessible, otherwise it is derived from the member partition size and the space available to a dataset (single-device pools, default ZFS tunables). Multi-device pools fall back to the sum of mounted datasets, which leaves out snapshots and unmounted datasets. Rows are sorted by mount point.
 - Network speed counts hardware interfaces; in containers without any, all but loopback and veth.
 - The sidebar disk figure is all readable disks combined; unreadable ones are left out. Warning and critical values are color-coded.
-- A root filesystem listed only as `/dev/root` may show no usage.
 - History lives in the browser and resets on reload.
 - Every client that can reach the server sees these statistics, the host name, disk models and mount paths.
 

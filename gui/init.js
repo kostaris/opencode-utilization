@@ -200,18 +200,19 @@ module.exports = plugin.defineWindow((ctx) => {
   function disk(d) {
     const v = d.used === null ? null : diskPercent(d.used, d.free)
     // PATH and percentage, then the meter (or why there is none), then device and amounts.
-    return ui.col({ key: d.name, w: "full", gap: 3 }, [
+    return ui.col({ key: `${d.kind ?? "disk"}:${d.name}`, w: "full", gap: 3 }, [
       ui.row({ w: "full", minW: 0, gap: 6, align: "center" }, [
         ui.text(d.mount || "not mounted", { grow: 1, minW: 0, size: 11, weight: "semibold", color: d.mount ? "text-strong" : "text-weak", truncate: true, help: d.mount }),
         value(v === null ? "?" : percent(v), { size: 11, color: color(v) }),
       ]),
       v === null
         // An empty meter with a red outline; the reason is in the tooltip.
-        ? ui.box({ w: "full", h: 4, radius: 2, border: "status-danger", help: d.note, label: `${d.name}: ${d.note}` })
+        ? ui.box({ w: "full", h: 4, radius: 2, border: "status-danger", help: "usage not visible", label: `${d.name}: usage not visible` })
         : ui.row({ w: "full" }, [meter(`${d.name} ${percent(v)} used`, v, 4)]),
-      ui.row({ w: "full", gap: 6 }, [
-        ui.text(d.name, { w: 56, size: 11, color: "text-weak", noWrap: true, help: d.model }),
-        caption(v === null ? `? of ${bytes(d.size)} used` : `${bytes(d.used)} of ${bytes(d.used + d.free)} used`),
+      // Space between: the name takes what the amounts leave, and truncates.
+      ui.row({ w: "full", minW: 0, gap: 6 }, [
+        ui.text(d.name, { grow: 1, minW: 0, size: 11, color: "text-weak", truncate: true, help: d.name }),
+        label(v === null ? `? of ${bytes(d.size)} used` : `${bytes(d.used)} of ${bytes(d.used + d.free)} used`, { size: 11, noWrap: true }),
       ]),
     ])
   }
@@ -291,7 +292,7 @@ module.exports = plugin.defineWindow((ctx) => {
     // On the left it sits above the sidebar button, so that stays reachable.
     const pin = fromTitlebar ? { right: 12, top: 48 } : data && data.settings.side === "right" ? { right: 12, bottom: 12 } : { left: 12, bottom: 78 }
     const panel = ui.col({ key: "details-panel", w: 300, radius: 10, border: "border-base", fill: "surface-1", pin }, [
-      ui.row({ w: "full", px: 12, pt: 10, align: "center" }, [
+      ui.row({ w: "full", px: 12, pt: 10, gap: 6, align: "center" }, [
         label("Utilization", { grow: 1 }),
         ui.iconButton({ key: "pin-details", icon: "util-pin", size: "small", pressed: sticky, color: sticky ? "accent" : "icon-weak", label: sticky ? "Unpin details" : "Pin details", onPress: () => { sticky = !sticky; changed.Fire() } }),
         ui.button({ key: "close", text: "Close", size: "small", onPress: () => expand(false) }),

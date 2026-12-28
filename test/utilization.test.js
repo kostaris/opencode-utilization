@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, mkdtemp, rm, statfs, writeFile } from "node:fs/promises"
+import { homedir, tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
 import { parseSettings, validSettings } from "../src/settings.js"
 import { createSampler, disks } from "../src/stats.js"
+import { poolUsage } from "../src/storage.js"
 
 async function fixture(t, files) {
   const root = await mkdtemp(join(tmpdir(), "hm-"))
@@ -16,41 +17,77 @@ async function fixture(t, files) {
   return root
 }
 
-test("disks: hardware disks only, usage from directly mounted partitions", async (t) => {
+test("storage groups mounted partitions, stacked devices, and pools without /dev", async (t) => {
   const root = await fixture(t, {
     "sys/block/sda/size": "2048",
     "sys/block/sda/device/model": "Disk A",
-    "sys/block/sda/sda1/size": "1024",
+    "sys/block/sda/sda1/partition": "1",
+    "sys/block/sda/sda1/dev": "8:1",
+    "sys/block/sda/sda2/partition": "2",
+    "sys/block/sda/sda2/dev": "8:2",
     "sys/block/sdb/size": "4096",
-    "sys/block/sdb/device/model": "Unmounted",
-    "sys/block/sr0/size": "100",
-    "sys/block/sr0/device/type": "5",
-    "sys/block/loop0/size": "100",
-    "sys/block/dm-0/size": "100",
-    "dev/sda1": "",
-    mnt: "",
-    // An ext4 disk we cannot reach, and a ZFS member.
-    "sys/block/sdc/size": "8192",
-    "sys/block/sdc/device/model": "Hidden",
+    "sys/block/sdb/device/model": "Pool member",
+    "sys/block/sdb/sdb1/partition": "1",
+    "sys/block/sdb/sdb1/dev": "8:17",
+    "sys/block/sdb/sdb1/size": "4000",
+    "run/udev/data/b8:17": "E:ID_FS_TYPE=zfs_member\nE:ID_FS_LABEL=tank\n",
+    "sys/block/sdc/size": "4096",
+    "sys/block/sdc/device/model": "Second member",
     "sys/block/sdc/dev": "8:32",
-    "run/udev/data/b8:32": "E:ID_FS_TYPE=ext4\nE:ID_FS_BLOCKSIZE=4096\nE:ID_FS_SIZE=409600\n",
-    "proc/fs/ext4/sdc/mb_groups": "#group: free frags\n#0 : 30 1\n#1 : 10 1\n",
+    "run/udev/data/b8:32": "E:ID_FS_TYPE=zfs_member\nE:ID_FS_LABEL=tank\n",
+    "sys/block/dm-0/size": "4096",
+    "sys/block/dm-0/dev": "253:0",
+    "sys/block/dm-0/slaves/sdd1": "",
     "sys/block/sdd/size": "8192",
-    "sys/block/sdd/device/model": "Pool",
-    "sys/block/sdd/dev": "8:48",
-    "run/udev/data/b8:48": "E:ID_FS_TYPE=zfs_member\nE:ID_FS_LABEL=tank\n",
-    "proc/mounts": "/dev/sda1 /mnt ext4 rw 0 0\n/dev/sda1 /mnt ext4 rw 0 0\n",
+    "sys/block/sdd/device/model": "Backer",
+    "sys/block/sdd/sdd1/partition": "1",
+    "sys/block/sdd/sdd1/dev": "8:49",
+    "sys/block/sdd/sdd1/holders/dm-0": "",
+    "run/udev/data/b8:2": "E:ID_FS_TYPE=ext4\nE:ID_FS_BLOCKSIZE=4096\nE:ID_FS_SIZE=409600\n",
+    "proc/fs/ext4/sda2/mb_groups": "#group: free frags\n#0 : 30 1\n#1 : 10 1\n",
+    "proc/spl/kstat/zfs/tank/state": "ONLINE",
+    "proc/spl/kstat/zfs/other/state": "DEGRADED",
+    "mounted space/file": "",
+    "logical/file": "",
+    "proc/self/mountinfo": [
+      "1 0 8:1 / /mounted\\040space rw - ext4 /dev/root rw",
+      "2 0 8:1 /sub /bind rw - ext4 /dev/alias rw",
+      "3 0 8:2 / /absent rw - ext4 /dev/whatever rw",
+      "4 0 253:0 / /logical rw - xfs /dev/mapper/logical rw",
+      "5 0 0:80 / /p rw - zfs tank/child rw",
+      "6 0 0:81 / /tank-root rw - zfs tank rw",
+      "7 0 0:82 / /child-only rw - zfs other/child rw",
+    ].join("\n"),
   })
-  await mkdir(join(root, "dev/disk"))
-  await symlink("../sda1", join(root, "dev/disk/alias"))
-  const list = await disks(root, async () => new Map([["tank", { used: 7, free: 3 }]]))
-  assert.deepEqual(list.map((d) => d.name), ["sda", "sdb", "sdc", "sdd"])
-  assert.deepEqual([list[0].model, list[0].size], ["Disk A", 1048576])
-  assert.equal(list[0].mount, "/mnt")
-  assert.deepEqual([list[2].used, list[2].free], [245760, 163840])
-  assert.deepEqual([list[3].used, list[3].free, list[3].note], [7, 3, "ZFS pool tank"])
-  assert.ok(list[0].used >= 0 && list[0].free >= 0)
-  assert.equal(list[1].used, null)
+  const list = await disks(root, async () => "tank\t10\t7\t3\nother\t10\t7\t5\n")
+  // Sorted by mount point, unmounted last.
+  assert.deepEqual(list.map((d) => d.name), ["sda", "other", "dm-0", "tank", "sdd"])
+  const [sda, hidden, dm, tank] = list
+  const live = await statfs(join(root, "mounted space"))
+  assert.equal(dm.size, live.blocks * live.bsize)
+  assert.equal(sda.size, dm.size + 409600)
+  assert.equal(sda.mount, "/bind")
+  assert.deepEqual([tank.mount, tank.size, tank.used, tank.free], ["/tank-root", 10, 7, 3])
+  assert.deepEqual([hidden.mount, hidden.used], ["/child-only", null])
+  // Size checked against `zpool list` on a 100 GiB single-disk pool.
+  assert.deepEqual(poolUsage(107363696640, 96530333696), { size: 106837311488, used: 6968311808, free: 99868999680 })
+  // Without zpool, mounted datasets give the usage.
+  await mkdir(join(root, "child-only"))
+  const other = (await disks(root, async () => "")).find((d) => d.name === "other")
+  assert.equal(other.size, other.used + other.free)
+  assert.ok(other.size > 0)
+  // Public paths beat ours under home, which beat other users' homes.
+  const shown = async (...paths) => {
+    await writeFile(join(root, "proc/self/mountinfo"), paths.map((p) => `1 0 0:90 / ${p} rw - zfs p/d rw`).join("\n"))
+    return (await disks(root, async () => "")).find((d) => d.name === "p").mount
+  }
+  const ours = `${homedir()}/Dev`
+  assert.equal(await shown("/home/other/Dev", ours, "/srv/a/b/c"), "/srv/a/b/c")
+  assert.equal(await shown("/home/other/Dev", `${ours}/deep`, ours), "~/Dev")
+  // Host paths hidden from the server still name the disk.
+  await mkdir(join(root, "proc/1"), { recursive: true })
+  await writeFile(join(root, "proc/1/mountinfo"), "1 0 8:32 / /mnt/Docker rw - ext4 /dev/sdc rw")
+  assert.equal((await disks(root, async () => "")).find((d) => d.name === "sdc").mount, "/mnt/Docker")
 })
 
 test("sampler: CPU share and network rates between two readings", async (t) => {
