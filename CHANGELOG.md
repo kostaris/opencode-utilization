@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.2.2
+
+- Count the ZFS ARC above its minimum size as available memory, so ZFS hosts no longer report file cache as used.
+
 ## 0.2.1
 
 - Right-align the `stale` marker on the last sidebar row.

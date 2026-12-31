@@ -108,6 +108,16 @@ test("sampler: CPU share and network rates between two readings", async (t) => {
   assert.equal(next.rx, 1000)
   assert.equal(next.tx, 0)
   assert.deepEqual(next.memory, { total: 1024000, used: 768000 })
+  // ARC above c_min counts as available; never below zero used, nor added when under c_min.
+  const used = async (size) => {
+    await mkdir(join(root, "proc/spl/kstat/zfs"), { recursive: true })
+    await writeFile(join(root, "proc/spl/kstat/zfs/arcstats"), `name type data\nc_min 4 100000\nsize 4 ${size}\n`)
+    time += 2000
+    return (await sample()).memory.used
+  }
+  assert.equal(await used(300000), 568000)
+  assert.equal(await used(50000), 768000)
+  assert.equal(await used(9000000), 0)
 })
 
 test("settings: unknown keys and values are rejected", () => {

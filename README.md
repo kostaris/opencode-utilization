@@ -6,12 +6,14 @@ CPU, memory, disk and network usage of the machine the OpenCode server runs on, 
 
 ```jsonc
 // opencode.json
-{ "plugins": ["opencode-utilization@0.2.1"] }
+{ "plugins": ["opencode-utilization@0.2.2"] }
 ```
 
 Then accept the plugin prompt. Options are under **Settings > Utilization**: visibility per metric, details card side, outside-click dismissal (on by default; pin the card to keep it open), top-bar pill (by default shown when the sidebar is not), refresh interval, warning and critical thresholds. They are stored on the server in `$XDG_CONFIG_HOME/opencode/utilization.json` and shared by all clients.
 
 ## Requirements and limits
+
+- Used memory is `MemTotal - MemAvailable`, less the ZFS ARC above its minimum size, so it can read lower than `free` on ZFS hosts.
 
 - Linux server, OpenCode 2.6.7 or later. The GUI plugin API is experimental and may change.
 - Mounted storage comes first. The service joins `/proc/self/mountinfo` and, where readable, `/proc/1/mountinfo` to `/sys/block` by major/minor, without resolving `/dev` aliases. Partitions are merged into their parent disk; mounted LVM/md and other stacked devices own their usage instead of charging it to each member. Optical, loop and RAM devices are omitted.

@@ -14,7 +14,12 @@ async function cpuTimes(root) {
 async function memory(root) {
   const info = await text(`${root}/proc/meminfo`)
   const kib = (key) => Number(info.match(new RegExp(`^${key}:\\s+(\\d+)`, "m"))?.[1] ?? 0) * 1024
-  return { total: kib("MemTotal"), used: kib("MemTotal") - kib("MemAvailable") }
+  // MemAvailable leaves out the ZFS ARC, which shrinks under pressure down to c_min.
+  // ponytail: counts all of it above c_min, though eviction can lag or skip pinned buffers.
+  const arc = await text(`${root}/proc/spl/kstat/zfs/arcstats`)
+  const arcstat = (key) => Number(arc.match(new RegExp(`^${key}\\s+\\d+\\s+(\\d+)`, "m"))?.[1] ?? 0)
+  const reclaimable = Math.max(0, arcstat("size") - arcstat("c_min"))
+  return { total: kib("MemTotal"), used: Math.max(0, kib("MemTotal") - kib("MemAvailable") - reclaimable) }
 }
 
 async function network(root) {
